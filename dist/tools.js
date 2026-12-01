@@ -422,7 +422,7 @@ const RAW_TOOL_DEFINITIONS = [
     },
     {
         name: 'pay_l402_api',
-        description: 'Make a request to a paid API. Supports L402 (Lightning) and X402 (USDC on Base) protocols. Platform fee on the API price: 1%, rounded down, minimum 1 sat, reported as fee in the response. If payment is required (HTTP 402), automatically detects the protocol and pays. L402 is preferred when both are available. Works with an operator key (pays from the operator wallet; a default agent is provisioned automatically) or an agent key.',
+        description: 'Make a request to a paid API. Supports L402 (Lightning), x402 on Lightning (scheme exact, network lnbtc) and x402 on USDC/Base. Platform fee on the API price: 1%, rounded down, minimum 1 sat, reported as fee in the response. If payment is required (HTTP 402), automatically detects the protocol and pays. Lightning is preferred: an x402 lnbtc offer is paid natively from your Lightning balance as an ordinary Lightning payment (same platform fee plus routing at cost, no USDC conversion and no exchange spread), after the invoice is checked against this exact request (amount, payee, request hash, expiry); any mismatch is refused and nothing is paid. USDC/Base is used only when the endpoint offers nothing on Lightning. payment_protocol in the response reports l402, x402-lnbtc or x402. Works with an operator key (pays from the operator wallet; a default agent is provisioned automatically) or an agent key.',
         inputSchema: {
             type: 'object',
             properties: {

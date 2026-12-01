@@ -11,7 +11,7 @@
  * alone. The proposal deliberately carries NO wallet credentials.
  */
 
-export type PaymentProtocol = 'l402' | 'x402' | 'bolt11' | 'keysend' | 'lnaddress' | 'platform';
+export type PaymentProtocol = 'l402' | 'x402' | 'x402-lnbtc' | 'bolt11' | 'keysend' | 'lnaddress' | 'platform';
 export type HookFailMode = 'closed' | 'open';
 
 export interface PrePaymentProposal {
@@ -27,7 +27,7 @@ export interface PrePaymentProposal {
   amount_sats: number | null;
   /** Upper bound the agent authorised, when applicable; null otherwise. */
   max_payment_sats: number | null;
-  /** HTTP method for L402/X402 URL payments; null for direct Lightning payments. */
+  /** HTTP method for L402/X402 (incl. x402-lnbtc) URL payments; null for direct Lightning payments. */
   method: string | null;
   /** ISO-8601 timestamp of the proposal. */
   ts: string;
