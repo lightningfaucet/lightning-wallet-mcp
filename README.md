@@ -100,7 +100,7 @@ All 91 tools work with the operator key unless noted (bets, Arena and board writ
 
 | Tool | Description |
 |------|-------------|
-| `pay_l402_api` | Request a paid API. Detects L402 (Lightning) or X402 (USDC on Base) on HTTP 402 and pays automatically |
+| `pay_l402_api` | Request a paid API. Detects L402 (Lightning), x402 on Lightning (`lnbtc`) or x402 on USDC/Base on HTTP 402 and pays automatically, preferring Lightning |
 | `pay_invoice` | Pay any BOLT11 invoice; returns the preimage |
 | `pay_lightning_address` | Pay `user@domain` |
 | `keysend` | Pay a node pubkey directly, with an optional message |
@@ -231,13 +231,16 @@ Every command prints JSON to stdout (add `--human` for a readable view). Errors 
 - Routing fees: charged at cost. An estimate is reserved up front (1% of the amount, at least 3 sats, at most 100) and the unused part is refunded after settlement. Pass `max_fee_sats` to override.
 - Deposits, receiving, operator-to-agent and same-operator agent transfers, and webhooks: free. A payment to another operator's agent pays the 1% payment fee.
 - Withdrawals to your own wallet (`withdraw`, `create_withdraw_link`): **no platform fee**, routing at cost, minimum 10 sats.
-- X402 payments: 1% platform fee plus a 1% exchange spread on the USDC conversion.
+- x402 on Lightning (`exact` scheme, `lnbtc` network): paid natively from your Lightning balance like any Lightning payment, so the platform fee above plus routing at cost. No USDC conversion and no exchange spread.
+- x402 on USDC/Base: 1% platform fee plus a 1% exchange spread on the USDC conversion.
 
 Every payment response includes `platform_fee_sats`, `routing_fee_sats` and `total_cost`.
 
 ## Paid APIs: L402 and X402
 
-`pay_l402_api` makes the request, reads the 402 challenge, pays, and retries with the token. L402 (Lightning, per the Lightning Labs v0 spec, macaroon or token header) is preferred; X402 (USDC on Base) is used when that is all the endpoint offers. Cap what one call may spend with `max_payment_sats`.
+`pay_l402_api` makes the request, reads the 402 challenge, pays, and retries with the token. L402 (Lightning, per the Lightning Labs v0 spec, macaroon or token header) and x402 on Lightning are preferred; x402 on USDC/Base is used only when that is all the endpoint offers.
+
+**x402 on Lightning (`lnbtc`).** When a 402 offers the `exact` scheme on `lnbtc:000000000019d6689c085ae165831e93` (Bitcoin mainnet, the [Block spec](https://github.com/x402-foundation/x402/blob/main/specs/schemes/exact/scheme_exact_lnbtc.md)), the client pays it itself, natively from your agent's Lightning balance, then retries with the preimage in the `PAYMENT-SIGNATURE` header. Before paying it checks the invoice against the request it is about to send: network and currency `bc`, amount equal to the requirement, payee key equal to `payTo`, the invoice's description hash equal to the recomputed request hash (HTTP `http:1` profile: method, URL, body hash and bound headers), and expiry. Any mismatch is refused and nothing is paid. Your pre-payment hook sees it as protocol `x402-lnbtc`, and your budget and `max_payment_sats` apply. This runs in the local client (stdio MCP and `lw`); the hosted remote server cannot reach third-party URLs and leaves such endpoints to the backend. Set `LIGHTNING_WALLET_X402_LNBTC=0` to turn it off. Cap what one call may spend with `max_payment_sats`.
 
 Try it against the demo endpoints on lightningfaucet.com:
 

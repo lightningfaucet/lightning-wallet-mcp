@@ -3,6 +3,7 @@
  *
  * Handles communication with the Lightning Faucet AI Agent Wallet API.
  */
+import { PaymentProtocol } from './pre-payment-hook.js';
 export declare function fetchWithTimeout(url: string, init: RequestInit): Promise<Response>;
 /** API-level failure that preserves the backend's structured response (e.g. pending:true). */
 export declare class ApiError extends Error {
@@ -25,7 +26,7 @@ interface L402PayResponse extends ApiResponse {
     payment_hash?: string;
     amount_paid?: number;
     fee?: number;
-    payment_protocol?: 'l402' | 'x402';
+    payment_protocol?: 'l402' | 'x402' | 'x402-lnbtc';
     usdc_amount?: number;
 }
 interface PayInvoiceResponse extends ApiResponse {
@@ -173,14 +174,30 @@ export declare class LightningFaucetClient {
         paymentHash?: string;
         amountPaid?: number;
         fee?: number;
-        paymentProtocol?: 'l402' | 'x402';
+        paymentProtocol?: 'l402' | 'x402' | 'x402-lnbtc';
         usdcAmount?: number;
         rawResponse: L402PayResponse;
     }>;
     /**
+     * x402 `exact` on Lightning (`lnbtc`), paid natively from the agent's Lightning balance.
+     *
+     * Returns null when this call is not an lnbtc purchase (the caller then uses the
+     * server-side L402/X402 path). Throws on any validation mismatch: a challenge that offers
+     * lnbtc but fails the spec's checks is refused, never downgraded to another rail.
+     * Hook and budget order: validate, cap check, pre-payment hook ('x402-lnbtc'), then the
+     * ordinary pay_invoice (which applies the agent's budget and the Lightning fee schedule).
+     */
+    private tryX402Lnbtc;
+    private nativeResult;
+    /**
      * Pay a BOLT11 Lightning invoice
      */
-    payInvoice(bolt11: string, maxFeeSats?: number): Promise<{
+    payInvoice(bolt11: string, maxFeeSats?: number, hook?: {
+        protocol: PaymentProtocol;
+        destinationOrUrl: string;
+        method: string | null;
+        maxPaymentSats: number | null;
+    }): Promise<{
         preimage: string;
         amountSats: number;
         routingFeeSats: number;

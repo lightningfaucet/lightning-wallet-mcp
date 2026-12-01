@@ -13,6 +13,15 @@ import {
 import { bolt11AmountSats } from './bolt11.js';
 
 import { randomUUID } from 'node:crypto';
+import {
+  LNBTC_MAINNET,
+  LnbtcError,
+  checkPreimage,
+  encodePaymentPayload,
+  isSelectableLnbtc,
+  validateLnbtcRequirement,
+  type LnbtcRequirement,
+} from './x402-lnbtc.js';
 
 const API_BASE_URL = process.env.LIGHTNING_WALLET_API_URL || 'https://lightningfaucet.com/ai-agents/api';
 
@@ -23,11 +32,11 @@ const API_BASE_URL = process.env.LIGHTNING_WALLET_API_URL || 'https://lightningf
  */
 const REQUEST_TIMEOUT_MS = Number(process.env.LIGHTNING_WALLET_TIMEOUT_MS) || 45_000;
 
-export async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+async function runWithTimeout<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    return await fetch(url, { ...init, signal: controller.signal });
+    return await run(controller.signal);
   } catch (err: unknown) {
     if ((err as { name?: string })?.name === 'AbortError') {
       throw new Error(`Request timed out after ${Math.round(REQUEST_TIMEOUT_MS / 1000)}s. If this was a payment, check get_transactions before retrying: it may still be in flight.`);
@@ -36,6 +45,27 @@ export async function fetchWithTimeout(url: string, init: RequestInit): Promise<
   } finally {
     clearTimeout(timer);
   }
+}
+
+export function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+  return runWithTimeout((signal) => fetch(url, { ...init, signal }));
+}
+
+/** Like fetchWithTimeout, but the timeout also covers reading the body (a seller may stall mid-stream). */
+async function fetchTextWithTimeout(url: string, init: RequestInit): Promise<{ response: Response; text: string }> {
+  return runWithTimeout(async (signal) => {
+    const response = await fetch(url, { ...init, signal });
+    return { response, text: await response.text() };
+  });
+}
+
+const PRE_DISPATCH_CODES = new Set(['ENOTFOUND', 'ECONNREFUSED', 'EAI_AGAIN', 'ENETUNREACH', 'EHOSTUNREACH', 'ERR_INVALID_URL', 'ERR_OUTBOUND_BLOCKED']);
+
+/** True when re-sending cannot duplicate a side effect: idempotent method, or the failure provably preceded dispatch. */
+function isSafeToReplay(method: string, err: unknown): boolean {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase())) return true;
+  const e = err as { code?: string; cause?: { code?: string } };
+  return PRE_DISPATCH_CODES.has(e?.cause?.code ?? e?.code ?? '');
 }
 
 /** API-level failure that preserves the backend's structured response (e.g. pending:true). */
@@ -76,7 +106,7 @@ interface L402PayResponse extends ApiResponse {
   payment_hash?: string;
   amount_paid?: number;
   fee?: number;
-  payment_protocol?: 'l402' | 'x402';
+  payment_protocol?: 'l402' | 'x402' | 'x402-lnbtc';
   usdc_amount?: number;
 }
 
@@ -345,10 +375,17 @@ export class LightningFaucetClient {
     paymentHash?: string;
     amountPaid?: number;
     fee?: number;
-    paymentProtocol?: 'l402' | 'x402';
+    paymentProtocol?: 'l402' | 'x402' | 'x402-lnbtc';
     usdcAmount?: number;
     rawResponse: L402PayResponse;
   }> {
+    // x402 `exact` on Lightning (lnbtc) is detected and paid here, natively, because the
+    // invoice must be checked against the request this client actually sends. Anything else
+    // (L402, USDC x402, internal endpoints) continues server-side below.
+    const native = await this.tryX402Lnbtc(url, method.toUpperCase(), body, maxPaymentSats);
+    if (native) {
+      return native;
+    }
     // L402 vs X402 is auto-detected server-side; the actual amount is set by the
     // challenge, so only the agent-authorised ceiling is known at hook time.
     await this.enforcePrePaymentPolicy({
@@ -395,11 +432,168 @@ export class LightningFaucetClient {
   }
 
   /**
+   * x402 `exact` on Lightning (`lnbtc`), paid natively from the agent's Lightning balance.
+   *
+   * Returns null when this call is not an lnbtc purchase (the caller then uses the
+   * server-side L402/X402 path). Throws on any validation mismatch: a challenge that offers
+   * lnbtc but fails the spec's checks is refused, never downgraded to another rail.
+   * Hook and budget order: validate, cap check, pre-payment hook ('x402-lnbtc'), then the
+   * ordinary pay_invoice (which applies the agent's budget and the Lightning fee schedule).
+   */
+  private async tryX402Lnbtc(
+    url: string,
+    method: string,
+    body: string | undefined,
+    maxPaymentSats: number
+  ): Promise<Awaited<ReturnType<LightningFaucetClient['l402Pay']>> | null> {
+    if (process.env.LIGHTNING_WALLET_X402_LNBTC === '0') return null;
+    let target: URL;
+    try {
+      target = new URL(url);
+    } catch {
+      return null;
+    }
+    // First-party endpoints are handled (and sometimes rewritten) by the backend itself.
+    if ((target.protocol !== 'http:' && target.protocol !== 'https:') || /(^|\.)lightningfaucet\.com$/i.test(target.hostname)) {
+      return null;
+    }
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (body) headers['Content-Type'] = 'application/json';
+    const send = (extra?: Record<string, string>) =>
+      fetchTextWithTimeout(url, {
+        method,
+        headers: { ...headers, ...extra },
+        body: body || undefined,
+        redirect: 'manual',
+      });
+    let probe: Response;
+    let probeText: string;
+    try {
+      ({ response: probe, text: probeText } = await send());
+    } catch (err) {
+      // Unreachable from here (or blocked, as on the hosted server): the backend will try,
+      // but only when replaying cannot execute a side effect twice.
+      if (isSafeToReplay(method, err)) return null;
+      throw new Error(`The probe to ${target.origin} failed after it may have been sent (${err instanceof Error ? err.message : 'network error'}). Not retrying automatically because ${method} may not be idempotent; nothing was paid.`);
+    }
+    if (probe.status >= 300 && probe.status < 400) {
+      // A redirect proves the request was dispatched. Only idempotent methods may be replayed
+      // by the backend; otherwise return the redirect as the result.
+      if (['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase())) return null;
+      return this.nativeResult(probe.status, probeText);
+    }
+    if (probe.status !== 402) {
+      // Not paywalled: this is the resource. Returning it avoids repeating a side-effecting call.
+      return this.nativeResult(probe.status, probeText);
+    }
+    // A Lightning L402 challenge is paid by the backend as before.
+    if (/\b(L402|LSAT)\b/i.test(probe.headers.get('www-authenticate') || '')) return null;
+    const required = parsePaymentRequired(probe.headers.get('payment-required'), probeText);
+    if (!required || required.x402Version !== 2 || !Array.isArray(required.accepts)) return null;
+    const offers = (required.accepts as LnbtcRequirement[]).filter((r) => isSelectableLnbtc(r, [LNBTC_MAINNET]));
+    if (offers.length === 0) return null;
+
+    const request = { method, url, headers, body };
+    let accepted: LnbtcRequirement | null = null;
+    let validated: ReturnType<typeof validateLnbtcRequirement> | null = null;
+    let firstError: LnbtcError | null = null;
+    for (const offer of offers) {
+      try {
+        validated = validateLnbtcRequirement(offer, {
+          request,
+          resourceUrl: (required.resource as { url?: unknown } | undefined)?.url,
+        });
+        accepted = offer;
+        break;
+      } catch (err) {
+        if (!(err instanceof LnbtcError)) throw err;
+        firstError ??= err;
+      }
+    }
+    if (!accepted || !validated) {
+      throw new Error(`Refused the Lightning x402 invoice, nothing was paid (${firstError?.reason ?? 'invalid_exact_lnbtc_invoice_decode_failed'}). The seller's invoice does not match this request.`);
+    }
+    if (validated.amountSats === null) {
+      throw new Error('Refused the Lightning x402 invoice, nothing was paid: the amount is not a whole number of sats.');
+    }
+    if (validated.amountSats > maxPaymentSats) {
+      throw new Error(`Refused: this API asks ${validated.amountSats} sats, above max_payment_sats (${maxPaymentSats}). Nothing was paid.`);
+    }
+
+    let paid: Awaited<ReturnType<LightningFaucetClient['payInvoice']>>;
+    try {
+      paid = await this.payInvoice(validated.invoice, undefined, {
+        protocol: 'x402-lnbtc',
+        destinationOrUrl: url,
+        method,
+        maxPaymentSats,
+      });
+    } catch (err) {
+      if (err instanceof ApiError && err.pending) {
+        throw new Error('exact_lnbtc_payment_in_flight: the Lightning payment is still in flight. Do not pay again; check get_transactions, then retry this call.');
+      }
+      throw err;
+    }
+    let preimage: string;
+    try {
+      preimage = checkPreimage((paid.preimage || '').toLowerCase(), validated.paymentHash);
+      if (paid.paymentHash && paid.paymentHash.toLowerCase() !== validated.paymentHash) {
+        throw new LnbtcError('invalid_exact_lnbtc_payer_payment_hash_mismatch');
+      }
+    } catch (err) {
+      const reason = err instanceof LnbtcError ? err.reason : 'invalid_exact_lnbtc_payer_preimage_required';
+      throw new Error(`The Lightning payment went out but the wallet did not return a valid preimage (${reason}); payment hash ${validated.paymentHash}. Check get_transactions before retrying.`);
+    }
+
+    const signature = encodePaymentPayload(required.resource, accepted, preimage);
+    let paidResponse: Response | null = null;
+    let text = '';
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 2 && !paidResponse; attempt++) {
+      try {
+        ({ response: paidResponse, text } = await send({ 'PAYMENT-SIGNATURE': signature }));
+      } catch (err) {
+        lastError = err;
+        if (!isSafeToReplay(method, err)) break;
+      }
+    }
+    if (!paidResponse) {
+      throw new Error(`The Lightning payment succeeded (payment hash ${validated.paymentHash}, ${validated.amountSats} sats) but the paid retry could not reach the API: ${lastError instanceof Error ? lastError.message : 'network error'}`);
+    }
+    const result = this.nativeResult(paidResponse.status, text);
+    const platformFee = paid.platformFeeSats || 0;
+    const routingFee = paid.routingFeeSats || 0;
+    return {
+      ...result,
+      paymentHash: validated.paymentHash,
+      amountPaid: validated.amountSats,
+      fee: platformFee + routingFee,
+      paymentProtocol: 'x402-lnbtc',
+      rawResponse: { ...result.rawResponse, payment_hash: validated.paymentHash, amount_paid: validated.amountSats, payment_protocol: 'x402-lnbtc' },
+    };
+  }
+
+  private nativeResult(status: number, text: string): Awaited<ReturnType<LightningFaucetClient['l402Pay']>> {
+    let data: unknown = text;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      /* plain text body */
+    }
+    return {
+      data,
+      statusCode: status,
+      rawResponse: { success: true, status_code: status, body: text },
+    };
+  }
+
+  /**
    * Pay a BOLT11 Lightning invoice
    */
   async payInvoice(
     bolt11: string,
-    maxFeeSats?: number
+    maxFeeSats?: number,
+    hook?: { protocol: PaymentProtocol; destinationOrUrl: string; method: string | null; maxPaymentSats: number | null }
   ): Promise<{
     preimage: string;
     amountSats: number;
@@ -413,11 +607,11 @@ export class LightningFaucetClient {
     // Decode the amount from the invoice locally (no extra API call) so the hook
     // receives the exact amount; null only if the invoice is amountless/unparseable.
     await this.enforcePrePaymentPolicy({
-      protocol: 'bolt11',
-      destinationOrUrl: bolt11,
+      protocol: hook?.protocol ?? 'bolt11',
+      destinationOrUrl: hook?.destinationOrUrl ?? bolt11,
       amountSats: bolt11AmountSats(bolt11),
-      maxPaymentSats: null,
-      method: null,
+      maxPaymentSats: hook?.maxPaymentSats ?? null,
+      method: hook?.method ?? null,
     });
 
     const data: Record<string, unknown> = {
@@ -2141,4 +2335,26 @@ export async function recoverOperatorAccount(recoveryCode: string): Promise<{
     cooldownUntil: result.cooldown_until,
     rawResponse: result,
   };
+}
+
+/** Decode a v2 PaymentRequired from the PAYMENT-REQUIRED header (base64 JSON) or the 402 body. */
+function parsePaymentRequired(header: string | null, bodyText: string): { x402Version?: unknown; accepts?: unknown; resource?: unknown } | null {
+  const attempts: string[] = [];
+  if (header) {
+    try {
+      attempts.push(Buffer.from(header, 'base64').toString('utf8'));
+    } catch {
+      /* fall through to the body */
+    }
+  }
+  attempts.push(bodyText);
+  for (const raw of attempts) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && Array.isArray((parsed as { accepts?: unknown }).accepts)) return parsed;
+    } catch {
+      /* try next */
+    }
+  }
+  return null;
 }
