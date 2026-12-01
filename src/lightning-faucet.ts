@@ -47,6 +47,15 @@ export async function fetchWithTimeout(url: string, init: RequestInit): Promise<
   }
 }
 
+const PRE_DISPATCH_CODES = new Set(['ENOTFOUND', 'ECONNREFUSED', 'EAI_AGAIN', 'ENETUNREACH', 'EHOSTUNREACH', 'ERR_INVALID_URL']);
+
+/** True when re-sending cannot duplicate a side effect: idempotent method, or the failure provably preceded dispatch. */
+function isSafeToReplay(method: string, err: unknown): boolean {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase())) return true;
+  const e = err as { code?: string; cause?: { code?: string } };
+  return PRE_DISPATCH_CODES.has(e?.cause?.code ?? e?.code ?? '');
+}
+
 /** API-level failure that preserves the backend's structured response (e.g. pending:true). */
 export class ApiError extends Error {
   readonly response: ApiResponse & Record<string, unknown>;
@@ -448,9 +457,11 @@ export class LightningFaucetClient {
     let probe: Response;
     try {
       probe = await send();
-    } catch {
-      // Unreachable from here (or blocked, as on the hosted server): the backend will try.
-      return null;
+    } catch (err) {
+      // Unreachable from here (or blocked, as on the hosted server): the backend will try,
+      // but only when replaying cannot execute a side effect twice.
+      if (isSafeToReplay(method, err)) return null;
+      throw new Error(`The probe to ${target.origin} failed after it may have been sent (${err instanceof Error ? err.message : 'network error'}). Not retrying automatically because ${method} may not be idempotent; nothing was paid.`);
     }
     if (probe.status >= 300 && probe.status < 400) return null;
     const probeText = await probe.text();
@@ -525,6 +536,7 @@ export class LightningFaucetClient {
         paidResponse = await send({ 'PAYMENT-SIGNATURE': signature });
       } catch (err) {
         lastError = err;
+        if (!isSafeToReplay(method, err)) break;
       }
     }
     if (!paidResponse) {
