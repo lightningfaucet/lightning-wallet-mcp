@@ -59,7 +59,7 @@ async function fetchTextWithTimeout(url: string, init: RequestInit): Promise<{ r
   });
 }
 
-const PRE_DISPATCH_CODES = new Set(['ENOTFOUND', 'ECONNREFUSED', 'EAI_AGAIN', 'ENETUNREACH', 'EHOSTUNREACH', 'ERR_INVALID_URL']);
+const PRE_DISPATCH_CODES = new Set(['ENOTFOUND', 'ECONNREFUSED', 'EAI_AGAIN', 'ENETUNREACH', 'EHOSTUNREACH', 'ERR_INVALID_URL', 'ERR_OUTBOUND_BLOCKED']);
 
 /** True when re-sending cannot duplicate a side effect: idempotent method, or the failure provably preceded dispatch. */
 function isSafeToReplay(method: string, err: unknown): boolean {
