@@ -101,7 +101,8 @@ const guardedFetch = async (input, init) => {
         return realFetch(input, init);
     }
     if (!sameEndpoint(url, API_URL)) {
-        throw new Error('Outbound request blocked: the remote server only talks to the Lightning Faucet API');
+        // Code marks this as provably pre-dispatch so callers may safely fall back to the backend.
+        throw Object.assign(new Error('Outbound request blocked: the remote server only talks to the Lightning Faucet API'), { code: 'ERR_OUTBOUND_BLOCKED' });
     }
     const ip = requestContext.getStore()?.clientIp ?? null;
     if (!ip || (0, remote_policy_js_1.isPrivateIp)(ip)) {

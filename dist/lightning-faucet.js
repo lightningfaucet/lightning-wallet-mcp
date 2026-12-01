@@ -24,11 +24,11 @@ const API_BASE_URL = process.env.LIGHTNING_WALLET_API_URL || 'https://lightningf
  * guaranteeing the MCP tool call never hangs forever on a dead connection.
  */
 const REQUEST_TIMEOUT_MS = Number(process.env.LIGHTNING_WALLET_TIMEOUT_MS) || 45_000;
-async function fetchWithTimeout(url, init) {
+async function runWithTimeout(run) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     try {
-        return await fetch(url, { ...init, signal: controller.signal });
+        return await run(controller.signal);
     }
     catch (err) {
         if (err?.name === 'AbortError') {
@@ -39,6 +39,24 @@ async function fetchWithTimeout(url, init) {
     finally {
         clearTimeout(timer);
     }
+}
+function fetchWithTimeout(url, init) {
+    return runWithTimeout((signal) => fetch(url, { ...init, signal }));
+}
+/** Like fetchWithTimeout, but the timeout also covers reading the body (a seller may stall mid-stream). */
+async function fetchTextWithTimeout(url, init) {
+    return runWithTimeout(async (signal) => {
+        const response = await fetch(url, { ...init, signal });
+        return { response, text: await response.text() };
+    });
+}
+const PRE_DISPATCH_CODES = new Set(['ENOTFOUND', 'ECONNREFUSED', 'EAI_AGAIN', 'ENETUNREACH', 'EHOSTUNREACH', 'ERR_INVALID_URL', 'ERR_OUTBOUND_BLOCKED']);
+/** True when re-sending cannot duplicate a side effect: idempotent method, or the failure provably preceded dispatch. */
+function isSafeToReplay(method, err) {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase()))
+        return true;
+    const e = err;
+    return PRE_DISPATCH_CODES.has(e?.cause?.code ?? e?.code ?? '');
 }
 /** API-level failure that preserves the backend's structured response (e.g. pending:true). */
 class ApiError extends Error {
@@ -249,23 +267,31 @@ class LightningFaucetClient {
         const headers = { Accept: 'application/json' };
         if (body)
             headers['Content-Type'] = 'application/json';
-        const send = (extra) => fetchWithTimeout(url, {
+        const send = (extra) => fetchTextWithTimeout(url, {
             method,
             headers: { ...headers, ...extra },
             body: body || undefined,
             redirect: 'manual',
         });
         let probe;
+        let probeText;
         try {
-            probe = await send();
+            ({ response: probe, text: probeText } = await send());
         }
-        catch {
-            // Unreachable from here (or blocked, as on the hosted server): the backend will try.
-            return null;
+        catch (err) {
+            // Unreachable from here (or blocked, as on the hosted server): the backend will try,
+            // but only when replaying cannot execute a side effect twice.
+            if (isSafeToReplay(method, err))
+                return null;
+            throw new Error(`The probe to ${target.origin} failed after it may have been sent (${err instanceof Error ? err.message : 'network error'}). Not retrying automatically because ${method} may not be idempotent; nothing was paid.`);
         }
-        if (probe.status >= 300 && probe.status < 400)
-            return null;
-        const probeText = await probe.text();
+        if (probe.status >= 300 && probe.status < 400) {
+            // A redirect proves the request was dispatched. Only idempotent methods may be replayed
+            // by the backend; otherwise return the redirect as the result.
+            if (['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase()))
+                return null;
+            return this.nativeResult(probe.status, probeText);
+        }
         if (probe.status !== 402) {
             // Not paywalled: this is the resource. Returning it avoids repeating a side-effecting call.
             return this.nativeResult(probe.status, probeText);
@@ -335,19 +361,21 @@ class LightningFaucetClient {
         }
         const signature = (0, x402_lnbtc_js_1.encodePaymentPayload)(required.resource, accepted, preimage);
         let paidResponse = null;
+        let text = '';
         let lastError;
         for (let attempt = 0; attempt < 2 && !paidResponse; attempt++) {
             try {
-                paidResponse = await send({ 'PAYMENT-SIGNATURE': signature });
+                ({ response: paidResponse, text } = await send({ 'PAYMENT-SIGNATURE': signature }));
             }
             catch (err) {
                 lastError = err;
+                if (!isSafeToReplay(method, err))
+                    break;
             }
         }
         if (!paidResponse) {
             throw new Error(`The Lightning payment succeeded (payment hash ${validated.paymentHash}, ${validated.amountSats} sats) but the paid retry could not reach the API: ${lastError instanceof Error ? lastError.message : 'network error'}`);
         }
-        const text = await paidResponse.text();
         const result = this.nativeResult(paidResponse.status, text);
         const platformFee = paid.platformFeeSats || 0;
         const routingFee = paid.routingFeeSats || 0;
