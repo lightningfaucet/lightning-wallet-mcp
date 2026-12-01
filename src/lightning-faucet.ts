@@ -476,7 +476,12 @@ export class LightningFaucetClient {
       if (isSafeToReplay(method, err)) return null;
       throw new Error(`The probe to ${target.origin} failed after it may have been sent (${err instanceof Error ? err.message : 'network error'}). Not retrying automatically because ${method} may not be idempotent; nothing was paid.`);
     }
-    if (probe.status >= 300 && probe.status < 400) return null;
+    if (probe.status >= 300 && probe.status < 400) {
+      // A redirect proves the request was dispatched. Only idempotent methods may be replayed
+      // by the backend; otherwise return the redirect as the result.
+      if (['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase())) return null;
+      return this.nativeResult(probe.status, probeText);
+    }
     if (probe.status !== 402) {
       // Not paywalled: this is the resource. Returning it avoids repeating a side-effecting call.
       return this.nativeResult(probe.status, probeText);
