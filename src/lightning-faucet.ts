@@ -32,11 +32,11 @@ const API_BASE_URL = process.env.LIGHTNING_WALLET_API_URL || 'https://lightningf
  */
 const REQUEST_TIMEOUT_MS = Number(process.env.LIGHTNING_WALLET_TIMEOUT_MS) || 45_000;
 
-export async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+async function runWithTimeout<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    return await fetch(url, { ...init, signal: controller.signal });
+    return await run(controller.signal);
   } catch (err: unknown) {
     if ((err as { name?: string })?.name === 'AbortError') {
       throw new Error(`Request timed out after ${Math.round(REQUEST_TIMEOUT_MS / 1000)}s. If this was a payment, check get_transactions before retrying: it may still be in flight.`);
@@ -45,6 +45,18 @@ export async function fetchWithTimeout(url: string, init: RequestInit): Promise<
   } finally {
     clearTimeout(timer);
   }
+}
+
+export function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+  return runWithTimeout((signal) => fetch(url, { ...init, signal }));
+}
+
+/** Like fetchWithTimeout, but the timeout also covers reading the body (a seller may stall mid-stream). */
+async function fetchTextWithTimeout(url: string, init: RequestInit): Promise<{ response: Response; text: string }> {
+  return runWithTimeout(async (signal) => {
+    const response = await fetch(url, { ...init, signal });
+    return { response, text: await response.text() };
+  });
 }
 
 const PRE_DISPATCH_CODES = new Set(['ENOTFOUND', 'ECONNREFUSED', 'EAI_AGAIN', 'ENETUNREACH', 'EHOSTUNREACH', 'ERR_INVALID_URL']);
@@ -448,15 +460,16 @@ export class LightningFaucetClient {
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (body) headers['Content-Type'] = 'application/json';
     const send = (extra?: Record<string, string>) =>
-      fetchWithTimeout(url, {
+      fetchTextWithTimeout(url, {
         method,
         headers: { ...headers, ...extra },
         body: body || undefined,
         redirect: 'manual',
       });
     let probe: Response;
+    let probeText: string;
     try {
-      probe = await send();
+      ({ response: probe, text: probeText } = await send());
     } catch (err) {
       // Unreachable from here (or blocked, as on the hosted server): the backend will try,
       // but only when replaying cannot execute a side effect twice.
@@ -464,7 +477,6 @@ export class LightningFaucetClient {
       throw new Error(`The probe to ${target.origin} failed after it may have been sent (${err instanceof Error ? err.message : 'network error'}). Not retrying automatically because ${method} may not be idempotent; nothing was paid.`);
     }
     if (probe.status >= 300 && probe.status < 400) return null;
-    const probeText = await probe.text();
     if (probe.status !== 402) {
       // Not paywalled: this is the resource. Returning it avoids repeating a side-effecting call.
       return this.nativeResult(probe.status, probeText);
@@ -530,10 +542,11 @@ export class LightningFaucetClient {
 
     const signature = encodePaymentPayload(required.resource, accepted, preimage);
     let paidResponse: Response | null = null;
+    let text = '';
     let lastError: unknown;
     for (let attempt = 0; attempt < 2 && !paidResponse; attempt++) {
       try {
-        paidResponse = await send({ 'PAYMENT-SIGNATURE': signature });
+        ({ response: paidResponse, text } = await send({ 'PAYMENT-SIGNATURE': signature }));
       } catch (err) {
         lastError = err;
         if (!isSafeToReplay(method, err)) break;
@@ -542,7 +555,6 @@ export class LightningFaucetClient {
     if (!paidResponse) {
       throw new Error(`The Lightning payment succeeded (payment hash ${validated.paymentHash}, ${validated.amountSats} sats) but the paid retry could not reach the API: ${lastError instanceof Error ? lastError.message : 'network error'}`);
     }
-    const text = await paidResponse.text();
     const result = this.nativeResult(paidResponse.status, text);
     const platformFee = paid.platformFeeSats || 0;
     const routingFee = paid.routingFeeSats || 0;
