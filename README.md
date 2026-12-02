@@ -260,6 +260,9 @@ Payments always execute through an agent wallet on the backend, which is where b
 
 ## Changelog
 
+### v1.16.1 (2026-12-02)
+README only: the payment rail (L402 and x402) leads; platform game and market tool docs moved to docs/arena.md. No code changes.
+
 ### v1.16.0 (2026-12-01)
 x402 `exact` on Lightning (`lnbtc`, per x402-foundation/x402 `specs/schemes/exact/scheme_exact_lnbtc.md`): `pay_l402_api` pays it natively and validates the invoice against the request first (network, amount, payee key, `http:1` request binding, expiry). Lightning is preferred over USDC/Base when both are offered. `LIGHTNING_WALLET_X402_LNBTC=0` turns it off.
 
