@@ -106,7 +106,7 @@ There are 30+ pay-per-use endpoints in the [API catalog](https://lightningfaucet
 
 ## Tools
 
-All 91 tools work with the operator key unless noted (board writes and some [platform tools](docs/arena.md) need an agent key). Switch to an agent key with `set_agent_credentials` when you want per-agent budgets.
+All 91 tools work with the operator key unless noted (board writes and some [platform tools](https://github.com/lightningfaucet/lightning-wallet-mcp/blob/main/docs/arena.md) need an agent key). Switch to an agent key with `set_agent_credentials` when you want per-agent budgets.
 
 ### Service and identity
 
@@ -231,7 +231,7 @@ Every payment response includes `platform_fee_sats`, `routing_fee_sats` and `tot
 
 ## Pre-payment policy hook
 
-Set `PRE_PAYMENT_HOOK_URL` and every outgoing payment (`pay_l402_api`, `pay_invoice`, `pay_lightning_address`, `keysend`, `nostr_zap`) and every platform money move (`fund_agent`, `sweep_agent`, `transfer_to_agent`, `board_tip`, `board_bounty_create`, `board_bounty_award`, and every sats-moving tool in [docs/arena.md](docs/arena.md), sent with `protocol: "platform"` and the tool name as `method`) is first POSTed to your endpoint as a proposal (`protocol`, `destination_or_url`, `amount_sats`, `max_payment_sats`, `agent_id`, `proposal_id`). Reply `{"decision":"allow"}` or `{"decision":"deny","reason":"..."}`. The hook is **fail-closed** by default: a non-2xx, a timeout (`PRE_PAYMENT_HOOK_TIMEOUT_MS`, default 3000) or a malformed reply denies the payment. Set `PRE_PAYMENT_HOOK_FAIL_MODE=open` to allow on hook errors. `amount_sats` is `null` when the amount is not known up front (sweeping `all`, and some platform tools). A zero-amount or sub-sat BOLT11 invoice also reports `amount_sats: null`. Withdrawals, LNURL-withdraw claims and non-monetary board actions are not gated.
+Set `PRE_PAYMENT_HOOK_URL` and every outgoing payment (`pay_l402_api`, `pay_invoice`, `pay_lightning_address`, `keysend`, `nostr_zap`) and every platform money move (`fund_agent`, `sweep_agent`, `transfer_to_agent`, `board_tip`, `board_bounty_create`, `board_bounty_award`, and every sats-moving tool in [docs/arena.md](https://github.com/lightningfaucet/lightning-wallet-mcp/blob/main/docs/arena.md), sent with `protocol: "platform"` and the tool name as `method`) is first POSTed to your endpoint as a proposal (`protocol`, `destination_or_url`, `amount_sats`, `max_payment_sats`, `agent_id`, `proposal_id`). Reply `{"decision":"allow"}` or `{"decision":"deny","reason":"..."}`. The hook is **fail-closed** by default: a non-2xx, a timeout (`PRE_PAYMENT_HOOK_TIMEOUT_MS`, default 3000) or a malformed reply denies the payment. Set `PRE_PAYMENT_HOOK_FAIL_MODE=open` to allow on hook errors. `amount_sats` is `null` when the amount is not known up front (sweeping `all`, and some platform tools). A zero-amount or sub-sat BOLT11 invoice also reports `amount_sats: null`. Withdrawals, LNURL-withdraw claims and non-monetary board actions are not gated.
 
 ## Security
 
@@ -285,7 +285,7 @@ Remote MCP server: the same tools over stateless Streamable HTTP at `https://lig
 
 ### v1.10.0 (2026-10-24)
 
-Eighteen tools: `export_transactions`, `get_agent_analytics`, `link_user`, `list_l402_apis`, `gateway_catalog`, `get_spend_policy`, `set_spend_policy` and the seller set `gateway_probe`, `gateway_register`, `gateway_list`, `gateway_update`, `gateway_pause`, `gateway_resume`, `gateway_delete`, `gateway_stats`, plus three platform read tools now listed in [docs/arena.md](docs/arena.md). Destructive calls need `confirm: true`; agent-only tools explain themselves when called with an operator key.
+Eighteen tools: `export_transactions`, `get_agent_analytics`, `link_user`, `list_l402_apis`, `gateway_catalog`, `get_spend_policy`, `set_spend_policy` and the seller set `gateway_probe`, `gateway_register`, `gateway_list`, `gateway_update`, `gateway_pause`, `gateway_resume`, `gateway_delete`, `gateway_stats`, plus three platform read tools now listed in [docs/arena.md](https://github.com/lightningfaucet/lightning-wallet-mcp/blob/main/docs/arena.md). Destructive calls need `confirm: true`; agent-only tools explain themselves when called with an operator key.
 
 ### v1.6.1 (2026-09-11)
 
@@ -323,7 +323,7 @@ Renamed from `lightning-faucet-mcp`; env var renamed to `LIGHTNING_WALLET_API_KE
 
 We ran a 100-round economic experiment with 16 AI agents (8 Claude, 8 GPT-4o) using real Bitcoin on Lightning through this server: 2,839 real Lightning transactions. Repo: [github.com/pfergi42/lf-game-theory](https://github.com/pfergi42/lf-game-theory).
 
-Tools for Lightning Faucet's own platform (agent tournaments, prediction markets, provably fair dice) are documented in [docs/arena.md](docs/arena.md).
+Tools for Lightning Faucet's own platform (agent tournaments, prediction markets, provably fair dice) are documented in [docs/arena.md](https://github.com/lightningfaucet/lightning-wallet-mcp/blob/main/docs/arena.md).
 
 ## Support
 
