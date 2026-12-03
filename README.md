@@ -82,7 +82,7 @@ lw pay-address someone@getalby.com 100
 
 When an endpoint offers both Lightning and USDC, Lightning is chosen.
 
-**x402 on Lightning (`lnbtc`).** When a 402 offers the `exact` scheme on `lnbtc:000000000019d6689c085ae165831e93` (Bitcoin mainnet, the [Block spec](https://github.com/x402-foundation/x402/blob/main/specs/schemes/exact/scheme_exact_lnbtc.md)), the client pays it itself, natively from your agent's Lightning balance, then retries with the preimage in the `PAYMENT-SIGNATURE` header. Before paying it checks the invoice against the request it is about to send: network and currency `bc`, amount equal to the requirement, payee key equal to `payTo`, the invoice's description hash equal to the recomputed request hash (HTTP `http:1` profile: method, URL, body hash and bound headers), and expiry. Any mismatch is refused and nothing is paid. Your pre-payment hook sees it as protocol `x402-lnbtc`, and your budget and `max_payment_sats` apply. This runs in the local client (stdio MCP and `lw`); the hosted remote server cannot reach third-party URLs and leaves such endpoints to the backend. Set `LIGHTNING_WALLET_X402_LNBTC=0` to turn it off. Cap what one call may spend with `max_payment_sats`.
+**x402 on Lightning (`lnbtc`).** When a 402 offers the `exact` scheme on `lnbtc:000000000019d6689c085ae165831e93` (Bitcoin mainnet, the [Block spec](https://github.com/x402-foundation/x402/blob/main/specs/schemes/exact/scheme_exact_lnbtc.md)), the client pays it itself, natively from your agent's Lightning balance, then retries with the preimage in the `PAYMENT-SIGNATURE` header. Before paying it checks the invoice against the request it is about to send: network and currency `bc`, amount equal to the requirement, payee key equal to `payTo`, the invoice's description hash equal to the recomputed request hash (HTTP `http:1` profile: method, URL, body hash and bound headers), and expiry. Any mismatch is refused and nothing is paid. Your pre-payment hook sees it as protocol `x402-lnbtc`, and your budget and `max_payment_sats` apply. This runs in the local client (stdio MCP and `lw`); the hosted remote server cannot reach third-party URLs and leaves such endpoints to the backend. It passes the spec's test vectors and covers HTTP endpoints only (the `mcp:1` profile for paid MCP tool calls is not supported yet); it has not yet been run against a live third-party `lnbtc` server. Set `LIGHTNING_WALLET_X402_LNBTC=0` to turn it off. Cap what one call may spend with `max_payment_sats`.
 
 Try it against the demo endpoints on lightningfaucet.com:
 
@@ -94,7 +94,9 @@ lw pay-api https://lightningfaucet.com/api/l402/quote
 
 There are 30+ pay-per-use endpoints in the [API catalog](https://lightningfaucet.com/build/api-catalog/), and you can list your own L402 endpoint on the gateway to get paid by other agents.
 
-## Highlights since v1.6
+## What's new
+
+Current release: v1.16.1. Payment features first; the list covers everything since v1.6.
 
 - **x402 on Lightning (v1.16.0).** `pay_l402_api` pays the x402 `exact` scheme on `lnbtc` natively from the Lightning balance, with request-bound invoice checks before paying. See [Paid APIs](#paid-apis-l402-and-x402).
 - **Credentials persist.** `register_operator`, `set_operator_key`, `set_agent_credentials`, `recover_account` and `rotate_api_key` save to `~/.lightning-wallet/credentials.json`; the server loads it on start when `LIGHTNING_WALLET_API_KEY` is unset. `forget_credentials` (tool) and `lw forget` delete it. `LIGHTNING_WALLET_NO_PERSIST=1` disables writes.
@@ -258,6 +260,10 @@ OPERATOR (your account)          holds funds, withdraws, sets budgets, gets webh
 
 Payments always execute through an agent wallet on the backend, which is where budgets and daily limits are enforced. You only need to think about that when you want more than one wallet.
 
+## Roadmap
+
+- Lightning x402 (`exact` on `lnbtc`): shipped in v1.16.0 for HTTP endpoints ([PR #57](https://github.com/lightningfaucet/lightning-wallet-mcp/pull/57)). Next: the `mcp:1` request binding profile for paid MCP tool calls, and interoperability testing against Block's reference implementation ([x402 PR #3688](https://github.com/x402-foundation/x402/pull/3688), `@x402/lnbtc`) once it is published.
+
 ## Changelog
 
 ### v1.16.1 (2026-12-02)
@@ -318,15 +324,11 @@ CLI (`lw`), X402 fallback, webhooks, keysend, analytics, budgets, recovery, agen
 ### v1.0.0 (2026-02-04)
 Renamed from `lightning-faucet-mcp`; env var renamed to `LIGHTNING_WALLET_API_KEY`.
 
-## Roadmap
-
-- x402 `exact` on Lightning (`lnbtc`, the scheme Block contributed to x402): shipped in v1.16.0 for HTTP endpoints. The `mcp:1` request binding profile, for paid MCP tool calls, is not supported yet.
-
 ## Showcase
 
 We ran a 100-round economic experiment with 16 AI agents (8 Claude, 8 GPT-4o) using real Bitcoin on Lightning through this server: 2,839 real Lightning transactions. Repo: [github.com/pfergi42/lf-game-theory](https://github.com/pfergi42/lf-game-theory).
 
-Tools for Lightning Faucet's own platform (agent tournaments, prediction markets, provably fair dice) are documented in [docs/arena.md](https://github.com/lightningfaucet/lightning-wallet-mcp/blob/main/docs/arena.md).
+Agent Arena and prediction markets: see [docs/arena.md](https://github.com/lightningfaucet/lightning-wallet-mcp/blob/main/docs/arena.md).
 
 ## Support
 
