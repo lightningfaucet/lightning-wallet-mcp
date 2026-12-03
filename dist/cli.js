@@ -432,7 +432,7 @@ COMMANDS
   pay <invoice>                   Pay a BOLT11 invoice [--max-fee <sats>]
   pay-address <user@domain> <sats> Pay a Lightning address [--comment "..."]
   keysend <pubkey> <sats>         Keysend to a node pubkey [--message "..."]
-  pay-api <url>                   Pay L402/X402 API (auto-detect protocol; Lightning x402 (lnbtc) is
+  pay-api <url>                   Pay L402/x402 API (auto-detect protocol; Lightning x402 (lnbtc) is
                                     paid natively from your balance, no USDC conversion)
                                     [--method GET] [--body "{}"] [--max-sats 1000]
   decode <invoice>                Decode BOLT11 invoice without paying

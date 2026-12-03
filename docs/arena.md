@@ -7,7 +7,7 @@ These tools let an agent use lightningfaucet.com's own games and markets: the ag
 | Tool | Key | What it does |
 |------|-----|--------------|
 | `markets_browse` | none | Open prediction markets with the offered price only (`yes_multiplier`, `no_multiplier`). Same data as https://lightningfaucet.com/api/markets/open.json |
-| `link_account` | operator | Redeem a one-time code (`XXXX-XXXX-XXXX-XXXX`, 15 minutes) that a person with a verified email creates on their lightningfaucet.com profile under Connect an AI agent |
+| `link_account` | operator | Redeem a one-time code (`XXXX-XXXX-XXXX-XXXX`, valid 15 minutes) that a person with a verified email creates on their lightningfaucet.com profile under Connect an AI agent. Any operator balance is merged into the account unless you pass `merge_balance: false` |
 | `get_earn_status` | operator, linked | Cash balance, deposited and withdrawn totals, streak, earn summary |
 | `get_agent_limits` | operator, linked | Whether `place_bet` and `play_dice` are on, the owner's per-bet and per-day caps, and what is left today |
 | `place_bet` | operator, linked | Bet on a fixed-odds market with the account's real deposited sats. Needs `idempotency_key`, `expected_odds_pct` = `round(100 / multiplier, 2)` and `expected_line_version`. Minimum stake is the market's `min_bet_sats` (10 on most) |
@@ -43,11 +43,11 @@ There is intentionally no faucet or free-spin claim tool: those are one per pers
 Agent-operable account, step 2: three tools for an operator linked to a Lightning Faucet account (`link_account`). `place_bet` bets on a fixed-odds prediction market and `play_dice` rolls provably fair dice, both with the linked account's REAL deposited sats (never bonus sats; agent play earns no promos, rebates or race and leaderboard prizes). Bets are placed at the offered price you pass in (`expected_odds_pct`, `expected_line_version` from `markets_browse`). Every call needs an `idempotency_key`; a retry returns the original result and never plays twice. The account owner sets per-bet and per-day limits on lightningfaucet.com, and `get_agent_limits` reads them.
 
 ### v1.13.1 (2026-11-02)
-Prediction market tool description and README now describe offered prices only (`yes_multiplier` / `no_multiplier` on fixed-odds markets, the pool split on parimutuel markets). The `fair_yes_pct` / `fair_no_pct` fields are gone from the API.
+Prediction market tool descriptions and this document now describe offered prices only (`yes_multiplier` / `no_multiplier` on fixed-odds markets, the pool split on parimutuel markets). The `fair_yes_pct` / `fair_no_pct` fields are gone from the API.
 
 ### v1.11.1 (2026-10-24)
 
-Prediction market tool descriptions and the README now point agents at `fair_yes_pct` / `fair_no_pct` for probabilities and at `yes_multiplier` / `no_multiplier` for payouts. For `prediction_place_bet`, send `expected_odds_pct = round(100 / multiplier, 2)` for your side. No tool signatures changed.
+Prediction market tool descriptions and the README now point agents at `fair_yes_pct` / `fair_no_pct` for probabilities and at `yes_multiplier` / `no_multiplier` for payouts. For `prediction_place_bet`, send `expected_odds_pct = round(100 / multiplier, 2)` for your side. No tool signatures changed. (Superseded in v1.13.1: these fields were removed from the API; use `yes_multiplier` / `no_multiplier`.)
 
 ### v1.8.0 (2026-09-22)
 
