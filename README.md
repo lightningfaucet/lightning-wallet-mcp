@@ -96,7 +96,7 @@ There are 30+ pay-per-use endpoints in the [API catalog](https://lightningfaucet
 
 ## What's new
 
-Current release: v1.16.1. Payment features first; the list covers everything since v1.6.
+Current release: v1.16.2. Payment features first; the list covers everything since v1.6.
 
 - **x402 on Lightning (v1.16.0).** `pay_l402_api` pays the x402 `exact` scheme on `lnbtc` natively from the Lightning balance, with request-bound invoice checks before paying. See [Paid APIs](#paid-apis-l402-and-x402).
 - **Credentials persist.** `register_operator`, `set_operator_key`, `set_agent_credentials`, `recover_account` and `rotate_api_key` save to `~/.lightning-wallet/credentials.json`; the server loads it on start when `LIGHTNING_WALLET_API_KEY` is unset. `forget_credentials` (tool) and `lw forget` delete it. `LIGHTNING_WALLET_NO_PERSIST=1` disables writes.
@@ -265,6 +265,9 @@ Payments always execute through an agent wallet on the backend, which is where b
 - Lightning x402 (`exact` on `lnbtc`): shipped in v1.16.0 for HTTP endpoints ([PR #57](https://github.com/lightningfaucet/lightning-wallet-mcp/pull/57)). Next: the `mcp:1` request binding profile for paid MCP tool calls, and interoperability testing against the TypeScript implementation proposed in the x402 repo ([x402 PR #3688](https://github.com/x402-foundation/x402/pull/3688), `@x402/lnbtc`) once it is merged and published.
 
 ## Changelog
+
+### v1.16.2 (2026-12-02)
+README only: What's new names the current release, Roadmap sits before Changelog, the `lnbtc` section states its exact scope and credits the spec authors. No code changes.
 
 ### v1.16.1 (2026-12-02)
 README only: the payment rail (L402 and x402) leads; platform game and market tool docs moved to docs/arena.md. No code changes.
