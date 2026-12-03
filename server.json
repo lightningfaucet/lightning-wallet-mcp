@@ -8,12 +8,12 @@
     "url": "https://github.com/lightningfaucet/lightning-wallet-mcp",
     "source": "github"
   },
-  "version": "1.16.2",
+  "version": "1.16.3",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "lightning-wallet-mcp",
-      "version": "1.16.2",
+      "version": "1.16.3",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"
