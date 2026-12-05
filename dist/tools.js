@@ -277,7 +277,7 @@ const PlaceBetSchema = zod_1.z.object({
     idempotency_key: zod_1.z.string().min(1).max(100).regex(/^[A-Za-z0-9_.:-]+$/).describe('Required. A unique string per bet (a UUID is fine). Reuse the SAME key when retrying'),
 });
 const PlayDiceSchema = zod_1.z.object({
-    wager_sats: zod_1.z.number().int().positive().describe('Wager in sats from the linked account\'s deposited balance'),
+    wager_sats: zod_1.z.number().int().positive().describe('Wager in sats from the linked account\'s deposited balance. Minimum 5 sats, on the wager grid'),
     target: zod_1.z.number().int().min(1).max(9998).describe('Roll target on the 0.00-99.99 scale in hundredths, 1 to 9998 (5000 = 50.00)'),
     direction: zod_1.z.enum(['over', 'under']).describe('Win when the roll is over or under the target'),
     idempotency_key: zod_1.z.string().min(1).max(100).regex(/^[A-Za-z0-9_.:-]+$/).describe('Required. A unique string per roll. Reuse the SAME key when retrying'),
@@ -345,6 +345,8 @@ function accountActionNextHint(error) {
             return 'Agents use deposited sats only (bonus sats are never used). Deposit to the linked account, then retry with the same idempotency_key.';
         case 'odds_changed':
             return 'The price or line moved. To accept it, call place_bet again with the SAME idempotency_key, expected_odds_pct = round(100 / current_multiplier, 2) and expected_line_version = current_line_version.';
+        case 'invalid_wager':
+            return 'Read min_wager_sats, max_wager_sats and valid_wagers_sats in this reply, pick a wager from valid_wagers_sats, and retry with a fresh idempotency_key.';
         case 'idempotency_key_reused':
             return 'That key was already used for a different request. Retry the original request unchanged, or use a fresh key for a new one.';
         case 'bet_in_progress':
@@ -1112,11 +1114,11 @@ const RAW_TOOL_DEFINITIONS = [
     },
     {
         name: 'play_dice',
-        description: 'Roll provably fair dice with the REAL deposited sats of the Lightning Faucet account this operator is linked to (link_account first). Bonus sats are never used, and agent rolls earn no promos, rebates, races or jackpots. Pick a target (1 to 9998, hundredths of the 0.00-99.99 roll scale) and over or under; the win chance and multiplier in the reply are what the website shows. Same wager grid and limits as the website, plus per-bet and per-day limits the account owner sets on lightningfaucet.com (read them with get_agent_limits). The reply carries the server seed hash, client seed and nonce to verify the roll. idempotency_key is required: reuse the same key on any retry and you get the original roll back, never a second one. REQUIRES OPERATOR KEY linked with link_account.',
+        description: 'Roll provably fair dice with the REAL deposited sats of the Lightning Faucet account this operator is linked to (link_account first). Bonus sats are never used, and agent rolls earn no promos, rebates, races or jackpots. Pick a target (1 to 9998, hundredths of the 0.00-99.99 roll scale) and over or under; the win chance and multiplier in the reply are what the website shows. The minimum wager is 5 sats and wagers must be on the website grid (5, 10, 100, 500, 1000, 2000, 5000, 10000, 25000, 50000, 100000); a wager off the grid, such as 1 sat, fails with invalid_wager and the reply carries min_wager_sats, max_wager_sats and valid_wagers_sats to retry with. Same limits as the website, plus per-bet and per-day limits the account owner sets on lightningfaucet.com (read them with get_agent_limits). The reply carries the server seed hash, client seed and nonce to verify the roll. idempotency_key is required: reuse the same key on any retry and you get the original roll back, never a second one. REQUIRES OPERATOR KEY linked with link_account.',
         inputSchema: {
             type: 'object',
             properties: {
-                wager_sats: { type: 'integer', minimum: 1, description: 'Wager in sats from the linked account\'s deposited balance' },
+                wager_sats: { type: 'integer', minimum: 1, description: 'Wager in sats from the linked account\'s deposited balance. Minimum 5 sats and on the wager grid (5, 10, 100, 500, 1000 ... 100000); 1 sat is refused' },
                 target: { type: 'integer', minimum: 1, maximum: 9998, description: 'Target in hundredths, 5000 = 50.00' },
                 direction: { type: 'string', enum: ['over', 'under'], description: 'Win when the roll is over or under the target: over or under, for example under' },
                 idempotency_key: { type: 'string', minLength: 1, maxLength: 100, description: 'Required. Unique per roll; reuse the same key when retrying' },

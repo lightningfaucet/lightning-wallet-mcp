@@ -112,3 +112,22 @@ test('without a key the tools are refused', async () => {
     assert.ok(refused, name);
   }
 });
+
+test('play_dice tells the model the minimum wager and where to read the valid range', () => {
+  const t = TOOL_DEFINITIONS.find((d) => d.name === 'play_dice');
+  assert.match(t.description, /minimum (wager )?(is )?5 sats/i);
+  assert.match(t.description, /invalid_wager/);
+  assert.match(t.inputSchema.properties.wager_sats.description, /5 sats/);
+});
+
+test('an invalid_wager refusal keeps the server range and says what to do next', async () => {
+  const reply = { success: false, error: 'invalid_wager', message: 'Dice wagers must be between 5 and 100000 sats.', min_wager_sats: 5, max_wager_sats: 100000, valid_wagers_sats: [5, 10, 100] };
+  await stub(reply, async () => {
+    const r = await callTool('play_dice', { ...roll, wager_sats: 1 }, { session, creds });
+    const body = JSON.parse(r.content[0].text);
+    assert.equal(body.error, 'invalid_wager');
+    assert.equal(body.min_wager_sats, 5);
+    assert.deepEqual(body.valid_wagers_sats, [5, 10, 100]);
+    assert.match(body.next, /min_wager_sats|valid_wagers_sats/);
+  });
+});
