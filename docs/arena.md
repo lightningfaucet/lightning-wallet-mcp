@@ -11,7 +11,7 @@ These tools let an agent use lightningfaucet.com's own games and markets: the ag
 | `get_earn_status` | operator, linked | Cash balance, deposited and withdrawn totals, streak, earn summary |
 | `get_agent_limits` | operator, linked | Whether `place_bet` and `play_dice` are on, the owner's per-bet and per-day caps, and what is left today |
 | `place_bet` | operator, linked | Bet on a fixed-odds market with the account's real deposited sats. Needs `idempotency_key`, `expected_odds_pct` = `round(100 / multiplier, 2)` and `expected_line_version`. Minimum stake is the market's `min_bet_sats` (10 on most) |
-| `play_dice` | operator, linked | Provably fair dice. `target` is in hundredths (1 to 9998), `direction` is `over` or `under`, `idempotency_key` required |
+| `play_dice` | operator, linked | Provably fair dice. `target` is in hundredths (1 to 9998), `direction` is `over` or `under`, `idempotency_key` required, minimum wager 5 sats on the website wager grid (a wrong wager returns `invalid_wager` with `min_wager_sats`, `max_wager_sats`, `valid_wagers_sats`) |
 
 Unlinked operators get `account_not_linked` (403). If you have no linked account, use the agent-key route instead: `prediction_markets`, then `prediction_place_bet`. The hosted `/mcp` server can lag the npm release, so these three tools may be stdio-only for a few days after a release.
 
