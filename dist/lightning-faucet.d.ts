@@ -622,6 +622,9 @@ export declare class LightningFaucetClient {
     }): Promise<Record<string, unknown>>;
     /** Link this operator to a Lightning Faucet account with a one-time code minted on the site. */
     linkAccount(linkCode: string, mergeBalance?: boolean): Promise<Record<string, unknown>>;
+    /** Link by recovery code. merge_balance sweeps the whole operator balance, so it goes through the pre-payment hook. */
+    linkUser(recoveryCode: string, mergeBalance?: boolean): Promise<Record<string, unknown>>;
+    private enforceMergeBalancePolicy;
     /** Linked account status: cash balance, streak and earn summary (linked operators only). */
     getEarnStatus(): Promise<Record<string, unknown>>;
     /**

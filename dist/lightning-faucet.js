@@ -1293,7 +1293,24 @@ class LightningFaucetClient {
         const data = { link_code: linkCode };
         if (mergeBalance !== undefined)
             data.merge_balance = mergeBalance;
+        if (mergeBalance !== false)
+            await this.enforceMergeBalancePolicy('link_account');
         return this.request('link_account', data);
+    }
+    /** Link by recovery code. merge_balance sweeps the whole operator balance, so it goes through the pre-payment hook. */
+    async linkUser(recoveryCode, mergeBalance) {
+        if (mergeBalance === true)
+            await this.enforceMergeBalancePolicy('link_user');
+        return this.request('link_user', { recovery_code: recoveryCode, merge_balance: mergeBalance });
+    }
+    async enforceMergeBalancePolicy(method) {
+        await this.enforcePrePaymentPolicy({
+            protocol: 'platform',
+            destinationOrUrl: `${method}:merge_balance`,
+            amountSats: null,
+            maxPaymentSats: null,
+            method,
+        });
     }
     /** Linked account status: cash balance, streak and earn summary (linked operators only). */
     async getEarnStatus() {

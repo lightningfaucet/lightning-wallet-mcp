@@ -43,3 +43,9 @@ test('bolt11: zero-amount and sub-sat HRPs report unknown, never 0 (bb#343)', ()
   assert.equal(bolt11AmountSats('lnbc2500n1pqdata'), 250);
   assert.equal(bolt11AmountSats('lnbc20m1pqdata'), 2_000_000);
 });
+
+test('bolt11: strips a lightning: URI prefix and accepts signet lntbs (bb#944)', () => {
+  assert.equal(bolt11AmountSats('lightning:lnbc2500n1pqdata'), 250);
+  assert.equal(bolt11AmountSats('LIGHTNING:LNBC2500N1PQDATA'), 250);
+  assert.equal(bolt11AmountSats('lntbs2500n1pqdata'), 250);
+});

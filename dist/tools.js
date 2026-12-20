@@ -13,6 +13,7 @@ exports.callTool = callTool;
 const zod_1 = require("zod");
 const agent_tools_js_1 = require("./agent-tools.js");
 const annotations_js_1 = require("./annotations.js");
+const pre_payment_hook_js_1 = require("./pre-payment-hook.js");
 const lightning_faucet_js_1 = require("./lightning-faucet.js");
 /**
  * Board responses carry `inbox: { unread_count, hint }`. Put the hint first in the tool text
@@ -2362,7 +2363,8 @@ async function callTool(name, args, ctx) {
                         return { content: [{ type: 'text', text: JSON.stringify(refusal, null, 2) }] };
                     }
                     // Unknown outcome (timeout, network): the stake may already be spent. Surface the key so the retry is a replay.
-                    if (!(e instanceof lightning_faucet_js_1.ApiError)) {
+                    // A policy denial happens before any request is sent: nothing was placed and it must never read as a retryable unknown outcome.
+                    if (!(e instanceof lightning_faucet_js_1.ApiError) && !(e instanceof pre_payment_hook_js_1.PolicyDenied)) {
                         const uncertain = {
                             success: false,
                             error: 'uncertain_outcome',
@@ -2408,7 +2410,8 @@ async function callTool(name, args, ctx) {
                     }
                     // Unknown outcome (timeout, network, 5xx): the bet may have been placed.
                     // Surface the key so the retry is a replay, never a second bet.
-                    if (!(e instanceof lightning_faucet_js_1.ApiError)) {
+                    // A policy denial happens before any request is sent: nothing was placed and it must never read as a retryable unknown outcome.
+                    if (!(e instanceof lightning_faucet_js_1.ApiError) && !(e instanceof pre_payment_hook_js_1.PolicyDenied)) {
                         const uncertain = {
                             success: false,
                             error: 'uncertain_outcome',

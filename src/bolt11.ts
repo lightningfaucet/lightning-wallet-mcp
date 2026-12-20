@@ -17,7 +17,7 @@ const MSAT_PER_UNIT: Record<string, number> = {
 
 export function bolt11AmountSats(invoice: string): number | null {
   try {
-    const lower = invoice.trim().toLowerCase();
+    const lower = invoice.trim().replace(/^lightning:/i, '').trim().toLowerCase();
     if (!lower.startsWith('ln')) return null;
 
     // The bech32 data part never contains '1', so the LAST '1' is the separator
@@ -28,7 +28,7 @@ export function bolt11AmountSats(invoice: string): number | null {
 
     // hrp = 'ln' + currency-prefix + <digits><multiplier?>. Amountless invoices
     // (no digits) and unknown currency prefixes do not match → null.
-    const match = hrp.match(/^ln(?:bcrt|bc|tb|sb)(\d+)([munp])?$/);
+    const match = hrp.match(/^ln(?:bcrt|bc|tbs|tb|sb)(\d+)([munp])?$/);
     if (!match) return null;
 
     const digits = match[1];
