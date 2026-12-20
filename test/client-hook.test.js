@@ -161,6 +161,8 @@ test('deny: link_account and link_user with merge_balance consult the hook and s
   };
   const client = new LightningFaucetClient('test-key');
   await assert.rejects(() => client.linkAccount('AAAA-BBBB-CCCC-DDDD', true), (e) => e instanceof PolicyDenied);
+  // Omitted merge_balance defaults to true on the backend, so it must be gated too.
+  await assert.rejects(() => client.linkAccount('AAAA-BBBB-CCCC-DDDD'), (e) => e instanceof PolicyDenied);
   await assert.rejects(() => client.linkUser('abcd1234efgh5678', true), (e) => e instanceof PolicyDenied);
   assert.ok(!sent.includes('link_account') && !sent.includes('link_user'));
   // Without merge_balance there is nothing to sweep: no hook, request goes through.

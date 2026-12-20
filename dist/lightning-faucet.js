@@ -1293,7 +1293,7 @@ class LightningFaucetClient {
         const data = { link_code: linkCode };
         if (mergeBalance !== undefined)
             data.merge_balance = mergeBalance;
-        if (mergeBalance === true)
+        if (mergeBalance !== false)
             await this.enforceMergeBalancePolicy('link_account');
         return this.request('link_account', data);
     }
