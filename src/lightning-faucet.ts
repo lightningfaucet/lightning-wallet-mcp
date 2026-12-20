@@ -1992,7 +1992,22 @@ export class LightningFaucetClient {
   async linkAccount(linkCode: string, mergeBalance?: boolean): Promise<Record<string, unknown>> {
     const data: Record<string, unknown> = { link_code: linkCode };
     if (mergeBalance !== undefined) data.merge_balance = mergeBalance;
+    if (mergeBalance === true) await this.enforceMergeBalancePolicy('link_account');
     return this.request<ApiResponse & Record<string, unknown>>('link_account', data);
+  }
+  /** Link by recovery code. merge_balance sweeps the whole operator balance, so it goes through the pre-payment hook. */
+  async linkUser(recoveryCode: string, mergeBalance?: boolean): Promise<Record<string, unknown>> {
+    if (mergeBalance === true) await this.enforceMergeBalancePolicy('link_user');
+    return this.request<ApiResponse & Record<string, unknown>>('link_user', { recovery_code: recoveryCode, merge_balance: mergeBalance });
+  }
+  private async enforceMergeBalancePolicy(method: string): Promise<void> {
+    await this.enforcePrePaymentPolicy({
+      protocol: 'platform',
+      destinationOrUrl: `${method}:merge_balance`,
+      amountSats: null,
+      maxPaymentSats: null,
+      method,
+    });
   }
   /** Linked account status: cash balance, streak and earn summary (linked operators only). */
   async getEarnStatus(): Promise<Record<string, unknown>> {

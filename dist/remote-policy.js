@@ -128,13 +128,50 @@ function keyTag(key) {
     return (0, node_crypto_1.createHash)('sha256').update(key).digest('hex').slice(0, 12);
 }
 // ─── Client address ─────────────────────────────────────────────────────
+/** Expand any valid IPv6 text form to 8 hextets, or null. Handles '::' and a trailing dotted IPv4. */
+function ipv6Hextets(ip) {
+    let s = ip.toLowerCase();
+    const pct = s.indexOf('%');
+    if (pct >= 0)
+        s = s.slice(0, pct);
+    const dot = s.lastIndexOf('.');
+    if (dot >= 0) {
+        const colon = s.lastIndexOf(':');
+        const v4 = s.slice(colon + 1).split('.').map(Number);
+        if (v4.length !== 4 || v4.some((n) => !Number.isInteger(n) || n < 0 || n > 255))
+            return null;
+        s = `${s.slice(0, colon + 1)}${((v4[0] << 8) | v4[1]).toString(16)}:${((v4[2] << 8) | v4[3]).toString(16)}`;
+    }
+    const halves = s.split('::');
+    if (halves.length > 2)
+        return null;
+    const head = halves[0] ? halves[0].split(':') : [];
+    const tail = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+    const fill = halves.length === 2 ? 8 - head.length - tail.length : 0;
+    if (fill < 0 || (halves.length === 1 && head.length !== 8))
+        return null;
+    const parts = [...head, ...Array(fill).fill('0'), ...tail];
+    if (parts.length !== 8)
+        return null;
+    const out = parts.map((h) => (/^[0-9a-f]{1,4}$/.test(h) ? parseInt(h, 16) : NaN));
+    return out.some(Number.isNaN) ? null : out;
+}
+/** Canonical form: IPv4-mapped IPv6 in any spelling collapses to the dotted IPv4; other IPv6 is returned unchanged (isPrivateIp parses every spelling itself). */
 function normalizeIp(raw) {
     if (!raw)
         return null;
-    let ip = raw.trim();
-    if (ip.startsWith('::ffff:') && (0, node_net_1.isIP)(ip.slice(7)) === 4)
-        ip = ip.slice(7);
-    return (0, node_net_1.isIP)(ip) ? ip : null;
+    const ip = raw.trim();
+    if ((0, node_net_1.isIP)(ip) === 4)
+        return ip;
+    if ((0, node_net_1.isIP)(ip) !== 6)
+        return null;
+    const h = ipv6Hextets(ip);
+    if (!h)
+        return null;
+    if (h.slice(0, 5).every((x) => x === 0) && h[5] === 0xffff) {
+        return `${h[6] >> 8}.${h[6] & 255}.${h[7] >> 8}.${h[7] & 255}`;
+    }
+    return ip; // keep the caller's spelling so trusted-proxy set lookups (e.g. '::1') still match
 }
 /**
  * Resolve the caller's address. Forwarded headers are trusted only when the TCP peer is a
@@ -169,8 +206,17 @@ function isPrivateIp(ip) {
             || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || a >= 224;
     }
     if (v === 6) {
-        const s = ip.toLowerCase();
-        return s === '::' || s === '::1' || s.startsWith('fc') || s.startsWith('fd') || s.startsWith('fe8') || s.startsWith('fe9')
+        const h = ipv6Hextets(ip);
+        if (!h)
+            return true;
+        if (h.slice(0, 5).every((x) => x === 0) && h[5] === 0xffff) {
+            return isPrivateIp(`${h[6] >> 8}.${h[6] & 255}.${h[7] >> 8}.${h[7] & 255}`);
+        }
+        // ::, ::1 and the deprecated IPv4-compatible ::a.b.c.d range are never a public caller.
+        if (h.slice(0, 6).every((x) => x === 0))
+            return true;
+        const s = h.map((x) => x.toString(16).padStart(4, '0')).join(':');
+        return s.startsWith('fc') || s.startsWith('fd') || s.startsWith('fe8') || s.startsWith('fe9')
             || s.startsWith('fea') || s.startsWith('feb') || s.startsWith('ff');
     }
     return true;

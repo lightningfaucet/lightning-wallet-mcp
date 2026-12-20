@@ -390,7 +390,7 @@ async function handleAgentTool(name, args, session) {
     switch (name) {
         case 'link_user': {
             const p = LinkUserSchema.parse(a);
-            return ok(await session.requireClient().rawAction('link_user', { recovery_code: p.recovery_code, merge_balance: p.merge_balance }));
+            return ok(await session.requireClient().linkUser(p.recovery_code, p.merge_balance));
         }
         case 'export_transactions': {
             const p = ExportTransactionsSchema.parse(a);

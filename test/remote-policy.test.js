@@ -129,3 +129,15 @@ test('board community tools: profile is anonymous, tip and bounty tools are mone
     assert.equal(P.decideTool(n, { authenticated: false, killSwitch: false }).error, 'auth_required');
   }
 });
+
+test('isPrivateIp: every spelling of loopback and mapped private addresses is private (bb#943)', () => {
+  const { isPrivateIp, resolveClientIp } = require('../dist/remote-policy.js');
+  for (const raw of ['0:0:0:0:0:0:0:1', '::FFFF:127.0.0.1', '::FFFF:192.168.1.29', '::ffff:7f00:1', '::ffff:c0a8:11d', '0:0:0:0:0:ffff:10.0.0.5', '::1', '::', 'fe80::1', 'FD00::1']) {
+    const ip = resolveClientIp('127.0.0.1', { 'x-real-ip': raw }, new Set(['127.0.0.1', '::1']));
+    assert.ok(ip && isPrivateIp(ip), `${raw} must be private (resolved ${ip})`);
+  }
+  for (const raw of ['8.8.8.8', '::ffff:8.8.8.8', '2606:4700:4700::1111', '0:0:0:0:0:ffff:808:808']) {
+    const ip = resolveClientIp('127.0.0.1', { 'x-real-ip': raw }, new Set(['127.0.0.1']));
+    assert.ok(ip && !isPrivateIp(ip), `${raw} must be public (resolved ${ip})`);
+  }
+});

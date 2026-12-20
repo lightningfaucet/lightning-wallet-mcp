@@ -148,3 +148,40 @@ test('keysend is also gated by the hook (deny blocks it)', async () => {
   await assert.rejects(() => client.keysend('02abc', 500, 'hi'), (err) => err instanceof PolicyDenied);
   assert.equal(state.paymentExecuted, false);
 });
+
+test('deny: link_account and link_user with merge_balance consult the hook and send NO link request (bb#942)', async () => {
+  process.env.PRE_PAYMENT_HOOK_URL = HOOK;
+  const sent = [];
+  global.fetch = async (url, opts) => {
+    if (url === HOOK) return jsonResponse({ decision: 'deny', reason: { code: 'cap', message: 'denied' } });
+    const body = JSON.parse(opts.body);
+    sent.push(body.action);
+    if (body.action === 'whoami') return jsonResponse({ success: true, type: 'agent', id: 7 });
+    return jsonResponse({ success: true });
+  };
+  const client = new LightningFaucetClient('test-key');
+  await assert.rejects(() => client.linkAccount('AAAA-BBBB-CCCC-DDDD', true), (e) => e instanceof PolicyDenied);
+  await assert.rejects(() => client.linkUser('abcd1234efgh5678', true), (e) => e instanceof PolicyDenied);
+  assert.ok(!sent.includes('link_account') && !sent.includes('link_user'));
+  // Without merge_balance there is nothing to sweep: no hook, request goes through.
+  await client.linkAccount('AAAA-BBBB-CCCC-DDDD', false);
+  assert.ok(sent.includes('link_account'));
+});
+
+test('deny: callTool place_bet/play_dice/prediction_place_bet never return uncertain_outcome on PolicyDenied (bb#942)', async () => {
+  const { callTool } = require('../dist/tools.js');
+  process.env.PRE_PAYMENT_HOOK_URL = HOOK;
+  global.fetch = async (url) => (url === HOOK ? jsonResponse({ decision: 'deny', reason: { code: 'cap', message: 'denied' } }) : jsonResponse({ success: true, type: 'agent', id: 7 }));
+  const client = new LightningFaucetClient('test-key');
+  const session = { requireClient: () => client, getClient: () => client };
+  const cases = [
+    ['prediction_place_bet', { market_id: 1, position: 'yes', amount_sats: 100, expected_odds_pct: 50, expected_line_version: 1, idempotency_key: 'k1-abcdefgh' }],
+    ['play_dice', { amount_sats: 5, target: 5000, direction: 'over', idempotency_key: 'k2-abcdefgh' }],
+  ];
+  for (const [name, args] of cases) {
+    const r = await callTool(name, args, { session, creds: {} });
+    const text = r.content[0].text;
+    assert.ok(!text.includes('uncertain_outcome'), `${name}: ${text}`);
+    assert.equal(r.isError, true, name);
+  }
+});

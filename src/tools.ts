@@ -8,6 +8,7 @@
 import { z } from 'zod';
 import { AGENT_TOOLS, handleAgentTool } from './agent-tools.js';
 import { withAnnotations } from './annotations.js';
+import { PolicyDenied } from './pre-payment-hook.js';
 import { LightningFaucetClient, ApiError, registerOperator, recoverOperatorAccount, getPublicInfo, getPublicDecodedInvoice, getPublicArena, getPublicAction } from './lightning-faucet.js';
 
 /** The caller's credentials for one tool call. stdio keeps one for the process; HTTP builds one per request. */
@@ -2531,7 +2532,8 @@ export async function callTool(name: string, args: unknown, ctx: { session: Tool
             return { content: [{ type: 'text', text: JSON.stringify(refusal, null, 2) }] };
           }
           // Unknown outcome (timeout, network): the stake may already be spent. Surface the key so the retry is a replay.
-          if (!(e instanceof ApiError)) {
+          // A policy denial happens before any request is sent: nothing was placed and it must never read as a retryable unknown outcome.
+          if (!(e instanceof ApiError) && !(e instanceof PolicyDenied)) {
             const uncertain = {
               success: false,
               error: 'uncertain_outcome',
@@ -2578,7 +2580,8 @@ export async function callTool(name: string, args: unknown, ctx: { session: Tool
           }
           // Unknown outcome (timeout, network, 5xx): the bet may have been placed.
           // Surface the key so the retry is a replay, never a second bet.
-          if (!(e instanceof ApiError)) {
+          // A policy denial happens before any request is sent: nothing was placed and it must never read as a retryable unknown outcome.
+          if (!(e instanceof ApiError) && !(e instanceof PolicyDenied)) {
             const uncertain = {
               success: false,
               error: 'uncertain_outcome',
