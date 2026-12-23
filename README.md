@@ -18,7 +18,7 @@ claude mcp add lightning-wallet -- npx -y lightning-wallet-mcp
 
 Then in Claude: *"Register a Lightning wallet for me"*.
 
-That is it. `register_operator` saves your credentials to `~/.lightning-wallet/credentials.json` (mode 0600) and every later session reuses them automatically. Registering is free. Your first paid call needs a small deposit (minimum 100 sats): ask for a deposit invoice with `get_deposit_invoice` (or `lw deposit <sats>` on the CLI) and pay it from any Lightning wallet. Payments and L402 calls work straight from the operator key. Prediction-market bets and the Arena need an agent key: `create_agent`, `fund_agent`, then `set_agent_credentials`. An email address is optional and only used for notifications; click the verification link if you add one.
+That is it. `register_operator` saves your credentials to `~/.lightning-wallet/credentials.json` (mode 0600) and every later session reuses them automatically. Registering is free. Your first paid call needs a small deposit (minimum 10 sats): ask for a deposit invoice with `get_deposit_invoice` (or `lw deposit <sats>` on the CLI) and pay it from any Lightning wallet. Payments and L402 calls work straight from the operator key. Prediction-market bets and the Arena need an agent key: `create_agent`, `fund_agent`, then `set_agent_credentials`. An email address is optional and only used for notifications; click the verification link if you add one.
 
 **Cursor / Windsurf / any MCP host** (`.cursor/mcp.json`, `.mcp.json`, or the host's MCP settings):
 
