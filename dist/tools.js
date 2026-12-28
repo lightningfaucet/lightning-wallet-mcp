@@ -340,6 +340,7 @@ function accountActionNextHint(error) {
         case 'account_not_linked':
             return 'Link this operator first: create an agent link code on lightningfaucet.com (profile page), then call link_account.';
         case 'owner_cap_per_bet':
+        case 'owner_cap_per_send':
         case 'owner_cap_per_day':
         case 'tool_disabled':
             return 'The account owner sets these limits on lightningfaucet.com. Read them with get_agent_limits; stake no more than limit_sats or remaining_today_sats, or ask the owner to change them. Do not retry unchanged.';
@@ -562,7 +563,7 @@ const RAW_TOOL_DEFINITIONS = [
     },
     {
         name: 'fund_agent',
-        description: 'Transfer sats from operator balance to an agent. No platform fee.',
+        description: 'Transfer sats from operator balance to an agent. No platform fee. On a linked account the owner\'s send limit applies (see get_agent_limits).',
         inputSchema: {
             type: 'object',
             properties: {
@@ -785,7 +786,7 @@ const RAW_TOOL_DEFINITIONS = [
     // ==========================================
     {
         name: 'withdraw',
-        description: 'Withdraw funds from the operator account to an external Lightning invoice (minimum 10 sats; no platform fee, only the Lightning routing fee at cost; unused routing reserve refunded). REQUIRES OPERATOR KEY. Subject to a security cooldown after key rotation.',
+        description: 'Withdraw funds from the operator account to an external Lightning invoice (minimum 10 sats; no platform fee, only the Lightning routing fee at cost; unused routing reserve refunded). REQUIRES OPERATOR KEY. On a linked account the owner\'s send limit applies (see get_agent_limits). Subject to a security cooldown after key rotation.',
         inputSchema: {
             type: 'object',
             properties: {
@@ -1130,7 +1131,7 @@ const RAW_TOOL_DEFINITIONS = [
     },
     {
         name: 'get_agent_limits',
-        description: 'The limits the owner of the linked Lightning Faucet account set for place_bet and play_dice: whether each tool is on, the per-bet and per-day caps in sats, what has been staked in the last 24 hours and what is left, plus the deposited cash balance. Read only. Needs an operator key linked with link_account.',
+        description: 'The limits the owner of the linked Lightning Faucet account set for place_bet, play_dice and send_sats (withdrawals, payments and moving sats to an agent wallet; there per_bet_max_sats means per send): whether each tool is on, the per-bet and per-day caps in sats, what has been staked in the last 24 hours and what is left, plus the cash balance. Read only. Needs an operator key linked with link_account.',
         inputSchema: { type: 'object', properties: {} },
     },
     {
@@ -2473,7 +2474,7 @@ async function callTool(name, args, ctx) {
         if (error instanceof lightning_faucet_js_1.ApiError) {
             const r = error.response;
             const extra = {};
-            for (const k of ['error_code', 'http_code', 'limit_sats', 'remaining_today_sats', 'hint', 'cooldown_until', 'seconds_remaining', 'required', 'available', 'balance_sats', 'shortfall_sats', 'min_amount_sats', 'cap_sats', 'used_24h_sats', 'remaining_sats', 'max_allowed_sats', 'requested_sats', 'retry_after_seconds', 'loss_24h_sats', 'staked_sats', 'market_id', 'pending_changes', 'next']) {
+            for (const k of ['error_code', 'http_code', 'tool', 'limit_sats', 'remaining_today_sats', 'allowed_sats', 'hint', 'cooldown_until', 'seconds_remaining', 'required', 'available', 'balance_sats', 'shortfall_sats', 'min_amount_sats', 'cap_sats', 'used_24h_sats', 'remaining_sats', 'max_allowed_sats', 'requested_sats', 'retry_after_seconds', 'loss_24h_sats', 'staked_sats', 'market_id', 'pending_changes', 'next']) {
                 if (r[k] !== undefined)
                     extra[k] = r[k];
             }

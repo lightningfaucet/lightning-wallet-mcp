@@ -27,10 +27,12 @@ test('a refusal keeps the explanation, not only the code', async () => {
 
 test('an owner limit refusal carries the numbers the agent needs', async () => {
   const out = await refuse(
-    { success: false, error: 'owner_cap_per_day', message: 'Over the daily limit.', limit_sats: 2000, remaining_today_sats: 150 },
+    { success: false, error: 'owner_cap_per_day', message: 'Over the daily limit.', limit_sats: 2000, remaining_today_sats: 150, allowed_sats: 120, tool: 'send_sats' },
     'get_agent_limits', {});
   assert.equal(out.limit_sats, 2000);
   assert.equal(out.remaining_today_sats, 150);
+  assert.equal(out.allowed_sats, 120);
+  assert.equal(out.tool, 'send_sats');
 });
 
 test('message is cleaned like error, and not repeated when identical', async () => {

@@ -201,7 +201,7 @@ A person can connect this wallet to their own lightningfaucet.com account, so th
 | `place_bet` | operator, linked | Bet the account's real cash balance on a fixed-odds market. Needs an `idempotency_key` |
 | `play_dice` | operator, linked | Provably fair dice with the account's real cash balance. Needs an `idempotency_key` |
 
-Bonus sats are never used, and free spins, scratchcards and streaks stay with the person. Full parameters are in [docs/arena.md](https://github.com/lightningfaucet/lightning-wallet-mcp/blob/main/docs/arena.md).
+A linked operator key can also withdraw, pay and fund agent wallets from that account, within a separate limit the owner sets (`send_sats`: 500 sats each and 2,000 a day by default). Bonus sats are never used, and free spins, scratchcards and streaks stay with the person. Full parameters are in [docs/arena.md](https://github.com/lightningfaucet/lightning-wallet-mcp/blob/main/docs/arena.md).
 
 ### Reporting, discovery and selling (v1.10)
 
