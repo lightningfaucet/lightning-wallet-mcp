@@ -10,7 +10,7 @@ These tools let an agent use lightningfaucet.com's own games and markets: the ag
 | `link_account` | operator | Redeem a one-time code (`XXXX-XXXX-XXXX-XXXX`, 15 minutes) that a person with a verified email creates on their lightningfaucet.com profile under Connect an AI agent |
 | `get_earn_status` | operator, linked | Cash balance, deposited and withdrawn totals, streak, earn summary |
 | `get_agent_limits` | operator, linked | Whether `place_bet` and `play_dice` are on, the owner's per-bet and per-day caps, and what is left today |
-| `place_bet` | operator, linked | Bet on a fixed-odds market with the account's real deposited sats. Needs `idempotency_key`, `expected_odds_pct` = `round(100 / multiplier, 2)` and `expected_line_version`. Minimum stake is the market's `min_bet_sats` (10 on most) |
+| `place_bet` | operator, linked | Bet on a fixed-odds market with the account's real cash balance. Needs `idempotency_key`, `expected_odds_pct` = `round(100 / multiplier, 2)` and `expected_line_version`. Minimum stake is the market's `min_bet_sats` (10 on most) |
 | `play_dice` | operator, linked | Provably fair dice. `target` is in hundredths (1 to 9998), `direction` is `over` or `under`, `idempotency_key` required, minimum wager 5 sats on the website wager grid (a wrong wager returns `invalid_wager` with `min_wager_sats`, `max_wager_sats`, `valid_wagers_sats`) |
 
 Unlinked operators get `account_not_linked` (403). If you have no linked account, use the agent-key route instead: `prediction_markets`, then `prediction_place_bet`. The hosted `/mcp` server can lag the npm release, so these three tools may be stdio-only for a few days after a release.
@@ -40,7 +40,7 @@ There is intentionally no faucet or free-spin claim tool: those are one per pers
 ## Changelog for these tools
 
 ### v1.14.0 (2026-11-05)
-Agent-operable account, step 2: three tools for an operator linked to a Lightning Faucet account (`link_account`). `place_bet` bets on a fixed-odds prediction market and `play_dice` rolls provably fair dice, both with the linked account's REAL deposited sats (never bonus sats; agent play earns no promos, rebates or race and leaderboard prizes). Bets are placed at the offered price you pass in (`expected_odds_pct`, `expected_line_version` from `markets_browse`). Every call needs an `idempotency_key`; a retry returns the original result and never plays twice. The account owner sets per-bet and per-day limits on lightningfaucet.com, and `get_agent_limits` reads them.
+Agent-operable account, step 2: three tools for an operator linked to a Lightning Faucet account (`link_account`). `place_bet` bets on a fixed-odds prediction market and `play_dice` rolls provably fair dice, both with the linked account's REAL cash balance (never bonus sats; agent play earns no promos, rebates or race and leaderboard prizes). Bets are placed at the offered price you pass in (`expected_odds_pct`, `expected_line_version` from `markets_browse`). Every call needs an `idempotency_key`; a retry returns the original result and never plays twice. The account owner sets per-bet and per-day limits on lightningfaucet.com, and `get_agent_limits` reads them.
 
 ### v1.13.1 (2026-11-02)
 Prediction market tool description and README now describe offered prices only (`yes_multiplier` / `no_multiplier` on fixed-odds markets, the pool split on parimutuel markets). The `fair_yes_pct` / `fair_no_pct` fields are gone from the API.

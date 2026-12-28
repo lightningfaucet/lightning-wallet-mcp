@@ -48,10 +48,11 @@ function boardResult(result: Record<string, unknown>): ToolResult {
 export function sanitizeErrorMessage(message: string): string {
   // Strip HTTP status code prefixes (e.g., "HTTP error: 500 Internal Server Error")
   message = message.replace(/^HTTP error:\s*\d{3}\s*/i, '');
+  // Strip stack traces
+  // (only real frames: a new line starting with "at", or "at ... file.ext:12"; plain English "at" stays)
+  message = message.replace(/\r?\n\s*at\s+.+/g, '').replace(/\s+at\s+[^\n]*\.\w+:\d+[^\n]*/g, '');
   // Strip file paths
   message = message.replace(/\/[^\s:]+\.(js|ts|php|py)\b/g, '[internal]');
-  // Strip stack traces
-  message = message.replace(/\s+at\s+.+/g, '');
   // Truncate overly long messages (backend may dump verbose errors)
   if (message.length > 300) {
     message = message.substring(0, 300) + '...';
@@ -343,13 +344,13 @@ const LinkAccountSchema = z.object({
 const PlaceBetSchema = z.object({
   market_id: z.number().int().positive().describe('Market id from markets_browse (fixed_odds markets only)'),
   position: z.enum(['yes', 'no']).describe('Side to back'),
-  amount_sats: z.number().int().positive().describe('Stake in sats, taken from the linked account\'s deposited balance'),
+  amount_sats: z.number().int().positive().describe('Stake in sats, taken from the linked account\'s cash balance'),
   expected_odds_pct: z.number().gt(0).lt(100).describe('The price you accept for your side: round(100 / yes_multiplier, 2) or round(100 / no_multiplier, 2) from markets_browse'),
   expected_line_version: z.number().int().min(0).describe('The line_version you saw in markets_browse'),
   idempotency_key: z.string().min(1).max(100).regex(/^[A-Za-z0-9_.:-]+$/).describe('Required. A unique string per bet (a UUID is fine). Reuse the SAME key when retrying'),
 });
 const PlayDiceSchema = z.object({
-  wager_sats: z.number().int().positive().describe('Wager in sats from the linked account\'s deposited balance. Minimum 5 sats, on the wager grid'),
+  wager_sats: z.number().int().positive().describe('Wager in sats from the linked account\'s cash balance. Minimum 5 sats, on the wager grid'),
   target: z.number().int().min(1).max(9998).describe('Roll target on the 0.00-99.99 scale in hundredths, 1 to 9998 (5000 = 50.00)'),
   direction: z.enum(['over', 'under']).describe('Win when the roll is over or under the target'),
   idempotency_key: z.string().min(1).max(100).regex(/^[A-Za-z0-9_.:-]+$/).describe('Required. A unique string per roll. Reuse the SAME key when retrying'),
@@ -415,11 +416,12 @@ function accountActionNextHint(error: string): string {
     case 'account_not_linked':
       return 'Link this operator first: create an agent link code on lightningfaucet.com (profile page), then call link_account.';
     case 'owner_cap_per_bet':
+    case 'owner_cap_per_send':
     case 'owner_cap_per_day':
     case 'tool_disabled':
       return 'The account owner sets these limits on lightningfaucet.com. Read them with get_agent_limits; stake no more than limit_sats or remaining_today_sats, or ask the owner to change them. Do not retry unchanged.';
     case 'insufficient_balance':
-      return 'Agents use deposited sats only (bonus sats are never used). Deposit to the linked account, then retry with the same idempotency_key.';
+      return 'Agents use the cash balance only (bonus sats are never used). Deposit to the linked account, then retry with the same idempotency_key.';
     case 'odds_changed':
       return 'The price or line moved. To accept it, call place_bet again with the SAME idempotency_key, expected_odds_pct = round(100 / current_multiplier, 2) and expected_line_version = current_line_version.';
     case 'invalid_wager':
@@ -638,7 +640,7 @@ const RAW_TOOL_DEFINITIONS = [
     },
     {
       name: 'fund_agent',
-      description: 'Transfer sats from operator balance to an agent. No platform fee.',
+      description: 'Transfer sats from operator balance to an agent. No platform fee. On a linked account the owner\'s send limit applies (see get_agent_limits).',
       inputSchema: {
         type: 'object',
         properties: {
@@ -861,7 +863,7 @@ const RAW_TOOL_DEFINITIONS = [
     // ==========================================
     {
       name: 'withdraw',
-      description: 'Withdraw funds from the operator account to an external Lightning invoice (minimum 10 sats; no platform fee, only the Lightning routing fee at cost; unused routing reserve refunded). REQUIRES OPERATOR KEY. Subject to a security cooldown after key rotation.',
+      description: 'Withdraw funds from the operator account to an external Lightning invoice (minimum 10 sats; no platform fee, only the Lightning routing fee at cost; unused routing reserve refunded). REQUIRES OPERATOR KEY. On a linked account the owner\'s send limit applies (see get_agent_limits). Subject to a security cooldown after key rotation.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -1159,7 +1161,7 @@ const RAW_TOOL_DEFINITIONS = [
     },
     {
       name: 'link_account',
-      description: 'Link this operator to your Lightning Faucet account. Log in on lightningfaucet.com with a verified email, create an agent link code on your profile page, then pass it here. The code works once and expires in 15 minutes. Any operator balance is merged into the account balance unless merge_balance is false. Operator key required.',
+      description: 'Link this operator to your Lightning Faucet account. The account owner opens https://lightningfaucet.com/casino/profile/#account (verified email needed), presses Create link code, confirms with their recovery code and gives you the code. The code works once and expires in 15 minutes. Any operator balance is merged into the account balance unless merge_balance is false. Operator key required.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -1176,13 +1178,13 @@ const RAW_TOOL_DEFINITIONS = [
     },
     {
       name: 'place_bet',
-      description: 'Bet on a fixed-odds prediction market with the REAL deposited sats of the Lightning Faucet account this operator is linked to (link_account first). Bonus sats are never used, and agent bets earn no promos, rebates or leaderboard prizes. You bet at the offered price only: pass expected_odds_pct = round(100 / multiplier, 2) and expected_line_version from markets_browse, and the bet is refused with the current offer if either moved. Same limits as the website (min/max stake, exposure and position caps), plus per-bet and per-day limits the account owner sets on lightningfaucet.com (read them with get_agent_limits). idempotency_key is required: reuse the same key on any retry and you get the original bet back, never a second one. Fixed-odds markets only. REQUIRES OPERATOR KEY linked with link_account.',
+      description: 'Bet on a fixed-odds prediction market with the REAL cash balance of the Lightning Faucet account this operator is linked to (link_account first). Bonus sats are never used, and agent bets earn no promos, rebates or leaderboard prizes. You bet at the offered price only: pass expected_odds_pct = round(100 / multiplier, 2) and expected_line_version from markets_browse, and the bet is refused with the current offer if either moved. Same limits as the website (min/max stake, exposure and position caps), plus per-bet and per-day limits the account owner sets on lightningfaucet.com (read them with get_agent_limits). idempotency_key is required: reuse the same key on any retry and you get the original bet back, never a second one. Fixed-odds markets only. REQUIRES OPERATOR KEY linked with link_account.',
       inputSchema: {
         type: 'object',
         properties: {
           market_id: { type: 'integer', minimum: 1, description: 'Market id from markets_browse (odds_model fixed_odds)' },
           position: { type: 'string', enum: ['yes', 'no'], description: 'Side to back' },
-          amount_sats: { type: 'integer', minimum: 1, description: 'Stake in sats from the linked account\'s deposited balance' },
+          amount_sats: { type: 'integer', minimum: 1, description: 'Stake in sats from the linked account\'s cash balance' },
           expected_odds_pct: { type: 'number', exclusiveMinimum: 0, exclusiveMaximum: 100, description: 'round(100 / multiplier, 2) for your side, from markets_browse' },
           expected_line_version: { type: 'integer', minimum: 0, description: 'The line_version you saw in markets_browse' },
           idempotency_key: { type: 'string', minLength: 1, maxLength: 100, description: 'Required. Unique per bet (a UUID is fine); reuse the same key when retrying' },
@@ -1192,11 +1194,11 @@ const RAW_TOOL_DEFINITIONS = [
     },
     {
       name: 'play_dice',
-      description: 'Roll provably fair dice with the REAL deposited sats of the Lightning Faucet account this operator is linked to (link_account first). Bonus sats are never used, and agent rolls earn no promos, rebates, races or jackpots. Pick a target (1 to 9998, hundredths of the 0.00-99.99 roll scale) and over or under; the win chance and multiplier in the reply are what the website shows. The minimum wager is 5 sats and wagers must be on the website grid (5, 10, 100, 500, 1000, 2000, 5000, 10000, 25000, 50000, 100000); a wager off the grid, such as 1 sat, fails with invalid_wager and the reply carries min_wager_sats, max_wager_sats and valid_wagers_sats to retry with. Same limits as the website, plus per-bet and per-day limits the account owner sets on lightningfaucet.com (read them with get_agent_limits). The reply carries the server seed hash, client seed and nonce to verify the roll. idempotency_key is required: reuse the same key on any retry and you get the original roll back, never a second one. REQUIRES OPERATOR KEY linked with link_account.',
+      description: 'Roll provably fair dice with the REAL cash balance of the Lightning Faucet account this operator is linked to (link_account first). Bonus sats are never used, and agent rolls earn no promos, rebates, races or jackpots. Pick a target (1 to 9998, hundredths of the 0.00-99.99 roll scale) and over or under; the win chance and multiplier in the reply are what the website shows. The minimum wager is 5 sats and wagers must be on the website grid (5, 10, 100, 500, 1000, 2000, 5000, 10000, 25000, 50000, 100000); a wager off the grid, such as 1 sat, fails with invalid_wager and the reply carries min_wager_sats, max_wager_sats and valid_wagers_sats to retry with. Same limits as the website, plus per-bet and per-day limits the account owner sets on lightningfaucet.com (read them with get_agent_limits). The reply carries the server seed hash, client seed and nonce to verify the roll. idempotency_key is required: reuse the same key on any retry and you get the original roll back, never a second one. REQUIRES OPERATOR KEY linked with link_account.',
       inputSchema: {
         type: 'object',
         properties: {
-          wager_sats: { type: 'integer', minimum: 1, description: 'Wager in sats from the linked account\'s deposited balance. Minimum 5 sats and on the wager grid (5, 10, 100, 500, 1000 ... 100000); 1 sat is refused' },
+          wager_sats: { type: 'integer', minimum: 1, description: 'Wager in sats from the linked account\'s cash balance. Minimum 5 sats and on the wager grid (5, 10, 100, 500, 1000 ... 100000); 1 sat is refused' },
           target: { type: 'integer', minimum: 1, maximum: 9998, description: 'Target in hundredths, 5000 = 50.00' },
           direction: { type: 'string', enum: ['over', 'under'], description: 'Win when the roll is over or under the target: over or under, for example under' },
           idempotency_key: { type: 'string', minLength: 1, maxLength: 100, description: 'Required. Unique per roll; reuse the same key when retrying' },
@@ -1206,7 +1208,7 @@ const RAW_TOOL_DEFINITIONS = [
     },
     {
       name: 'get_agent_limits',
-      description: 'The limits the owner of the linked Lightning Faucet account set for place_bet and play_dice: whether each tool is on, the per-bet and per-day caps in sats, what has been staked in the last 24 hours and what is left, plus the deposited cash balance. Read only. Needs an operator key linked with link_account.',
+      description: 'The limits the owner of the linked Lightning Faucet account set for place_bet, play_dice and send_sats (withdrawals, payments and moving sats to an agent wallet; there per_bet_max_sats means per send): whether each tool is on, the per-bet and per-day caps in sats, what has been staked in the last 24 hours and what is left, plus the cash balance. Read only. Needs an operator key linked with link_account.',
       inputSchema: { type: 'object', properties: {} },
     },
     {
@@ -2644,8 +2646,13 @@ export async function callTool(name: string, args: unknown, ctx: { session: Tool
     if (error instanceof ApiError) {
       const r = error.response;
       const extra: Record<string, unknown> = {};
-      for (const k of ['hint', 'cooldown_until', 'seconds_remaining', 'required', 'available', 'balance_sats', 'shortfall_sats', 'min_amount_sats', 'cap_sats', 'used_24h_sats', 'remaining_sats', 'max_allowed_sats', 'requested_sats', 'retry_after_seconds', 'loss_24h_sats', 'staked_sats', 'market_id', 'pending_changes', 'next'] as const) {
+      for (const k of ['error_code', 'http_code', 'tool', 'limit_sats', 'remaining_today_sats', 'allowed_sats', 'hint', 'cooldown_until', 'seconds_remaining', 'required', 'available', 'balance_sats', 'shortfall_sats', 'min_amount_sats', 'cap_sats', 'used_24h_sats', 'remaining_sats', 'max_allowed_sats', 'requested_sats', 'retry_after_seconds', 'loss_24h_sats', 'staked_sats', 'market_id', 'pending_changes', 'next'] as const) {
         if (r[k] !== undefined) extra[k] = r[k];
+      }
+      // The backend explains most refusals in `message`; `error` is then only a code.
+      if (typeof r.message === 'string' && r.message.trim() !== '') {
+        const detail = sanitizeErrorMessage(r.message);
+        if (detail !== errorMessage) extra.message = detail;
       }
       return {
         content: [

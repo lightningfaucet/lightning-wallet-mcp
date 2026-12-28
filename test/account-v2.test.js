@@ -30,7 +30,7 @@ test('account v2 tools are registered; descriptions say real linked-account sats
   }
   for (const n of ['place_bet', 'play_dice']) {
     const t = TOOL_DEFINITIONS.find((d) => d.name === n);
-    assert.match(t.description, /REAL deposited sats/, n);
+    assert.match(t.description, /REAL cash balance/, n);
     assert.match(t.description, /linked/, n);
     assert.match(t.description, /Bonus sats are never used/, n);
     assert.match(t.description, /idempotency_key is required/, n);
