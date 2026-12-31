@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Glama MCP Server](https://img.shields.io/badge/glama.ai-MCP%20server-1ee495?logo=githubsponsors&logoColor=1ee495&labelColor=0a0a0a)](https://glama.ai/mcp/servers/lightningfaucet/lightning-wallet-mcp)
 
-**Give your AI agent a Bitcoin wallet.** One MCP server plus a CLI. Works with Claude Code, Cursor, Windsurf, OpenClaw, and any framework that can run a shell command.
+**Give your AI agent a Bitcoin wallet.** One MCP server plus a CLI. Works with Claude Code, Codex, Cursor, Antigravity, GitHub Copilot, OpenClaw, and any framework that can run a shell command.
 
 Your agent can pay for L402 and X402 APIs, pay any Lightning invoice or Lightning address, receive payments, and hold sats, all through natural language tool calls. Custodial, so there is nothing to run: no node, no channels, no liquidity to manage.
 
@@ -20,7 +20,7 @@ Then in Claude: *"Register a Lightning wallet for me"*.
 
 That is it. `register_operator` saves your credentials to `~/.lightning-wallet/credentials.json` (mode 0600) and every later session reuses them automatically. Registering is free. Your first paid call needs a small deposit (minimum 10 sats): ask for a deposit invoice with `get_deposit_invoice` (or `lw deposit <sats>` on the CLI) and pay it from any Lightning wallet. Payments and L402 calls work straight from the operator key. Prediction-market bets and the Arena need an agent key: `create_agent`, `fund_agent`, then `set_agent_credentials`. An email address is optional and only used for notifications; click the verification link if you add one.
 
-**Cursor / Windsurf / any MCP host** (`.cursor/mcp.json`, `.mcp.json`, or the host's MCP settings):
+**Cursor, Antigravity, or any MCP host** (`.cursor/mcp.json`, `.mcp.json`, or the host's MCP settings):
 
 ```json
 {
